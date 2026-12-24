@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Courtside Lab · 3D 스튜디오</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            base: '#FAF7F2',
+            surface: '#F2ECE1',
+            espresso: '#3B332E',
+            muted: '#7A6F66',
+            terracotta: '#C87D55',
+            sage: '#7A8B76'
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #FAF7F2; font-family: 'Inter', sans-serif; color: #3B332E; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body class="relative w-full h-full select-none">
+  <!-- 상단 헤더 -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="pointer-events-auto flex items-center gap-2.5 bg-white/85 backdrop-blur-md border border-[#E6DDD0] rounded-2xl px-3.5 py-2 shadow-sm">
+      <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-terracotta text-white text-sm font-bold">🏀</span>
+      <div>
+        <h1 class="text-xs sm:text-sm font-bold text-espresso leading-tight">Courtside Lab · 3D 스튜디오</h1>
+        <p class="text-[10px] text-muted leading-tight hidden sm:block">32×26 대형 오픈 스튜디오 · 드래그 회전 · 휠 줌 · 클릭하여 열기</p>
+      </div>
+    </div>
+
+    <div class="pointer-events-auto flex items-center gap-1.5 bg-white/85 backdrop-blur-md border border-[#E6DDD0] rounded-2xl p-1.5 shadow-sm">
+      <button onclick="setTimeOfDay('day')" class="time-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-espresso text-white" data-time="day">낮</button>
+      <button onclick="setTimeOfDay('sunset')" class="time-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-espresso hover:bg-surface" data-time="sunset">노을</button>
+      <button onclick="setTimeOfDay('night')" class="time-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-espresso hover:bg-surface" data-time="night">밤</button>
+      <button onclick="resetCamera()" class="ml-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-surface text-espresso hover:bg-[#E6DDD0]">시점 초기화</button>
+    </div>
+  </header>
+
+  <!-- 하단 모드 버튼 -->
+  <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/90 backdrop-blur-md border border-[#E6DDD0] rounded-2xl p-1.5 shadow-md">
+    <button onclick="setStudioMode('work')" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold bg-espresso text-white" data-mode="work">업무 모드</button>
+    <button onclick="setStudioMode('meeting')" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold text-espresso hover:bg-surface" data-mode="meeting">회의 모드</button>
+    <button onclick="setStudioMode('break')" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold text-espresso hover:bg-surface" data-mode="break">휴식 모드</button>
+    <button onclick="setStudioMode('water')" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold text-espresso hover:bg-surface" data-mode="water">물 마시기</button>
+  </nav>
+
+  <!-- 3D 호버 툴팁 -->
+  <div id="tooltip" class="fixed z-30 pointer-events-none hidden px-2.5 py-1.5 rounded-lg bg-espresso text-white text-[11px] font-medium shadow-lg"></div>
+
+  <!-- 우측 사이드 패널 -->
+  <aside id="sidePanel" class="fixed top-16 right-3 bottom-20 w-[92vw] max-w-sm z-30 bg-white/95 backdrop-blur-md border border-[#E6DDD0] rounded-2xl shadow-xl transform translate-x-[120%] transition-transform duration-300 flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-[#E6DDD0] bg-surface/70">
+      <h2 id="panelTitle" class="text-sm font-bold text-espresso">패널</h2>
+      <button onclick="closePanel()" class="h-7 w-7 rounded-lg hover:bg-[#E6DDD0] text-espresso font-bold">✕</button>
+    </div>
+    <div id="panelBody" class="flex-1 overflow-y-auto p-4 text-xs space-y-3"></div>
+  </aside>
+
+  <script>
+    const appState = {
+      mode: 'work',
+      time: 'day',
+      waterCount: Number(localStorage.getItem('ys_water') || 0),
+      geminiNote: localStorage.getItem('ys_gemini') || 'KBL / NBA 4쿼터 ORtg·DRtg 하락 원인 및 TS% 효율 메모...',
+      museDraft: localStorage.getItem('ys_muse') || '[1장] 왜 이 팀은 4쿼터마다 무너질까?\n[2장] 클러치 턴오버율 비교\n[3장] 해결책 요약'
+    };
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#FAF7F2');
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 180);
+    camera.position.set(0, 25, 34);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2.15;
+    controls.minDistance = 12;
+    controls.maxDistance = 60;
+    controls.target.set(0, 1.2, 0);
+
+    function resetCamera() {
+      camera.position.set(0, 25, 34);
+      controls.target.set(0, 1.2, 0);
+      controls.update();
+    }
+
+    const hemiLight = new THREE.HemisphereLight('#FFFDF9', '#E6D9C7', 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#FFF5E4', 0.9);
+    sunLight.position.set(16, 28, 18);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -24;
+    sunLight.shadow.camera.right = 24;
+    sunLight.shadow.camera.top = 24;
+    sunLight.shadow.camera.bottom = -24;
+    scene.add(sunLight);
+
+    const deskLampLight = new THREE.PointLight('#FFC97A', 0.2, 12);
+    deskLampLight.position.set(11.6, 2.2, 6.25);
+    scene.add(deskLampLight);
+
+    const studio = new THREE.Group();
+    scene.add(studio);
+
+    const mat = (color, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.04 });
+
+    function createChartTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFDF9'; ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = '#3B332E'; ctx.font = 'bold 20px Inter, sans-serif';
+      ctx.fillText('Courtside Lab · 농구 분석 현황판', 22, 34);
+      ctx.fillStyle = '#C87D55'; ctx.fillRect(24, 150, 48, 72);
+      ctx.fillStyle = '#7A8B76'; ctx.fillRect(92, 110, 48, 112);
+      ctx.fillStyle = '#E2C07A'; ctx.fillRect(160, 130, 48, 92);
+      ctx.fillStyle = '#3B6EA5'; ctx.fillRect(228, 86, 48, 136);
+      ctx.strokeStyle = '#D6CCBE'; ctx.lineWidth = 2;
+      ctx.strokeRect(18, 52, 476, 184);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createWorkDesk(w, d, color) {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), mat(color, 0.65));
+      top.position.y = 1.12;
+      top.castShadow = true; top.receiveShadow = true;
+      g.add(top);
+      [[-w/2+0.15, -d/2+0.15], [w/2-0.15, -d/2+0.15], [-w/2+0.15, d/2-0.15], [w/2-0.15, d/2-0.15]].forEach(([x, z]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.08, 0.12), mat('#6E5A4B', 0.7));
+        leg.position.set(x, 0.54, z);
+        leg.castShadow = true;
+        g.add(leg);
+      });
+      return g;
+    }
+
+    function createChar(shirtCol, hairCol, hasGlasses) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.9, 0.44), mat(shirtCol, 0.8));
+      body.position.y = 0.85; body.castShadow = true;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.54), mat('#F2D4BA', 0.75));
+      head.position.y = 1.62; head.castShadow = true;
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.58), mat(hairCol, 0.85));
+      hair.position.y = 1.88;
+      g.add(body, head, hair);
+      if (hasGlasses) {
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.08), mat('#3B332E'));
+        gl.position.set(0, 1.64, 0.28);
+        g.add(gl);
+      }
+      return g;
+    }
+
+    const interactives = [];
+    function registerInteractive(obj, id, label) {
+      obj.userData = { id, label };
+      interactives.push(obj);
+    }
+
+    // Flat Matte Oatmeal-Beige Floor (32x26 Spacious Open Studio)
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(32, 0.2, 26), mat('#EDE4D7', 0.96));
+    floor.position.y = 0;
+    floor.receiveShadow = true;
+    studio.add(floor);
+
+    // Cream Back & Left Cutaway Walls
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(32, 5.8, 0.3), mat('#F2ECE1', 0.92));
+    backWall.position.set(0, 2.9, -12.85);
+    backWall.receiveShadow = true;
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.8, 26), mat('#F2ECE1', 0.92));
+    leftWall.position.set(-15.85, 2.9, 0);
+    leftWall.receiveShadow = true;
+    studio.add(backWall, leftWall);
+
+    // Back Wall Window (clickable for Day / Sunset / Night)
+    const winGroup = new THREE.Group();
+    const winFrame = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 0.16), mat('#C9B9A6', 0.7));
+    const winSkyMat = new THREE.MeshBasicMaterial({ color: '#CFE3EE' });
+    const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 2.8), winSkyMat);
+    winGlass.position.z = 0.09;
+    const winBarV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.8, 0.12), mat('#C9B9A6'));
+    winBarV.position.z = 0.1;
+    const winBarH = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.12, 0.12), mat('#C9B9A6'));
+    winBarH.position.z = 0.1;
+    winGroup.add(winFrame, winGlass, winBarV, winBarH);
+    winGroup.position.set(-1.5, 3.2, -12.66);
+    studio.add(winGroup);
+    registerInteractive(winGroup, 'window', '창문 · 낮 / 노을 / 밤 조명 전환');
+
+    // Back Wall Basketball Analytics Board (현황판)
+    const boardGroup = new THREE.Group();
+    const bFrame = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.8, 0.12), mat('#B89674'));
+    const bFace = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.45), new THREE.MeshStandardMaterial({ map: createChartTexture(), roughness: 0.45 }));
+    bFace.position.z = 0.07;
+    boardGroup.add(bFrame, bFace);
+    boardGroup.position.set(7.5, 3.2, -12.65);
+    studio.add(boardGroup);
+    registerInteractive(boardGroup, 'board', '농구 분석 현황판 · 기획 요약 열기');
+
+    // 휴게 라운지
+    const loungeGroup = new THREE.Group();
+    const loungeRug = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.04, 7.8), mat('#E4DACB', 0.98));
+    loungeRug.position.set(-10.2, 0.12, -5.2);
+    loungeRug.receiveShadow = true;
+    studio.add(loungeRug);
+
+    const sofaSeat = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 4.0), mat('#E2C07A', 0.92));
+    sofaSeat.position.set(-13.2, 0.42, -5.4);
+    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.1, 4.0), mat('#D3AF66', 0.92));
+    sofaBack.position.set(-13.9, 0.88, -5.4);
+    const sofaArm1 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.8, 0.32), mat('#C9A45B', 0.92));
+    sofaArm1.position.set(-13.2, 0.62, -7.25);
+    const sofaArm2 = sofaArm1.clone();
+    sofaArm2.position.z = -3.55;
+    loungeGroup.add(sofaSeat, sofaBack, sofaArm1, sofaArm2);
+
+    const pouf1 = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.84, 0.44, 24), mat('#C87D55', 0.92));
+    pouf1.position.set(-9.8, 0.32, -3.6);
+    const pouf2 = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.8, 0.4, 24), mat('#7A8B76', 0.92));
+    pouf2.position.set(-9.8, 0.3, -1.9);
+    loungeGroup.add(pouf1, pouf2);
+
+    const mcSeat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.52, 1.3), mat('#C87D55', 0.85));
+    mcSeat.position.set(-7.6, 0.38, -7.2);
+    const mcBack = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 0.35), mat('#B06742', 0.85));
+    mcBack.position.set(-7.6, 0.96, -7.75);
+    mcBack.rotation.x = 0.2;
+    const mcFoot = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.3, 0.65), mat('#9E5B3A', 0.85));
+    mcFoot.position.set(-7.6, 0.25, -6.42);
+    loungeGroup.add(mcSeat, mcBack, mcFoot);
+
+    const ctTop = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 24), mat('#FFFDF9', 0.5));
+    ctTop.position.set(-10.6, 0.58, -5.5);
+    const ctLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.48, 16), mat('#B89674'));
+    ctLeg.position.set(-10.6, 0.34, -5.5);
+    const fLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 12), mat('#3B332E'));
+    fLampPole.position.set(-13.6, 1.45, -8.8);
+    const fLampShade = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.56, 18, 1, true), mat('#FFFDF9', 0.4));
+    fLampShade.position.set(-13.6, 2.75, -8.8);
+
+    const bb1 = new THREE.Mesh(new THREE.SphereGeometry(0.92, 20, 16), mat('#D99A73', 0.94));
+    bb1.scale.set(1.05, 0.62, 1.15); bb1.position.set(-8.0, 0.48, -4.6);
+    const bb2 = new THREE.Mesh(new THREE.SphereGeometry(0.86, 20, 16), mat('#8FA38A', 0.94));
+    bb2.scale.set(1.1, 0.58, 1.05); bb2.position.set(-11.8, 0.45, -2.5);
+    loungeGroup.add(ctTop, ctLeg, fLampPole, fLampShade, bb1, bb2);
+    studio.add(loungeGroup);
+    registerInteractive(loungeGroup, 'lounge', '휴게 라운지 · 소파 & 빈백 & 안마의자');
+
+    // Cute 3D Water Purifier / Dispenser (정수기)
+    const waterGroup = new THREE.Group();
+    const wpBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.05, 0.96), mat('#FFFDF9', 0.3));
+    wpBody.position.set(0, 1.12, 0);
+    const wpBase = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 1.02), mat('#D4C4AF', 0.6));
+    wpBase.position.set(0, 0.1, 0);
+    const wpBottle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.4, 0.88, 20),
+      new THREE.MeshStandardMaterial({ color: '#7CC0E8', transparent: true, opacity: 0.72, roughness: 0.12 })
+    );
+    wpBottle.position.set(0, 2.58, 0);
+    const wpRecess = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.46, 0.12), mat('#E9E1D5', 0.5));
+    wpRecess.position.set(0, 1.3, 0.45);
+    const btnHot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.08), mat('#D96B52'));
+    btnHot.position.set(-0.18, 1.68, 0.49);
+    const btnCold = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.08), mat('#3B6EA5'));
+    btnCold.position.set(0.18, 1.68, 0.49);
+    const cupHolder = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.52, 14), mat('#E2D7C7', 0.4));
+    cupHolder.position.set(0.6, 1.5, 0.1);
+    waterGroup.add(wpBody, wpBase, wpBottle, wpRecess, btnHot, btnCold, cupHolder);
+    waterGroup.position.set(-5.2, 0, -7.8);
+    studio.add(waterGroup);
+    registerInteractive(waterGroup, 'water', '정수기 · 물 마시기 & 수분 체크');
+
+    // 전용 회의실 (왼쪽 아래)
+    const meetingGroup = new THREE.Group();
+    const meetingGlassMat = new THREE.MeshPhysicalMaterial({
+      color: '#EAF4FA', transparent: true, opacity: 0.24, roughness: 0.05, metalness: 0.05, reflectivity: 0.6
+    });
+    const mFrameCol = '#3B332E';
+    const meetingRug = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.04, 8.2), mat('#DDE2E5', 0.96));
+    meetingRug.position.set(-10.2, 0.12, 6.8);
+    meetingRug.receiveShadow = true;
+    studio.add(meetingRug);
+
+    const mPartWoodBack = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.36, 0.18), mat('#B89674', 0.78));
+    mPartWoodBack.position.set(-10.2, 0.28, 2.2);
+    const mPartGlassBack = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.0, 0.08), meetingGlassMat);
+    mPartGlassBack.position.set(-10.2, 1.96, 2.2);
+    const mTopRailBack = new THREE.Mesh(new THREE.BoxGeometry(9.68, 0.12, 0.16), mat(mFrameCol));
+    mTopRailBack.position.set(-10.2, 3.5, 2.2);
+    [-15.0, -11.8, -8.6, -5.4].forEach(mx => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.15, 0.14), mat(mFrameCol));
+      m.position.set(mx, 1.92, 2.2);
+      meetingGroup.add(m);
+    });
+
+    const mPartWoodSide = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 9.0), mat('#B89674', 0.78));
+    mPartWoodSide.position.set(-5.4, 0.28, 6.7);
+    const mPartGlassSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 9.0), meetingGlassMat);
+    mPartGlassSide.position.set(-5.4, 1.96, 6.7);
+    const mTopRailSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 9.08), mat(mFrameCol));
+    mTopRailSide.position.set(-5.4, 3.5, 6.7);
+    [3.8, 6.8, 9.8].forEach(mz => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.15, 0.1), mat(mFrameCol));
+      m.position.set(-5.4, 1.92, mz);
+      meetingGroup.add(m);
+    });
+    meetingGroup.add(mPartWoodBack, mPartGlassBack, mTopRailBack, mPartWoodSide, mPartGlassSide, mTopRailSide);
+
+    const confTable = createWorkDesk(4.6, 2.0, '#E4C39A');
+    confTable.position.set(-10.0, 0, 6.8);
+    meetingGroup.add(confTable);
+
+    const meetingSeatPos = [
+      new THREE.Vector3(-11.2, 0.1, 5.35),
+      new THREE.Vector3(-8.8, 0.1, 5.35),
+      new THREE.Vector3(-11.2, 0.1, 8.25),
+      new THREE.Vector3(-8.8, 0.1, 8.25)
+    ];
+    meetingSeatPos.forEach(p => {
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.52, 0.8), mat('#7A8B76'));
+      ch.position.set(p.x, 0.36, p.z);
+      meetingGroup.add(ch);
+    });
+
+    const projScreenFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 4.0), mat('#3B332E'));
+    projScreenFrame.position.set(-15.45, 2.85, 6.8);
+    const projScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.75, 2.25),
+      new THREE.MeshStandardMaterial({ color: '#FFFDF9', emissive: '#FFF7E8', emissiveIntensity: 0.25, roughness: 0.35 })
+    );
+    projScreen.rotation.y = Math.PI / 2;
+    projScreen.position.set(-15.38, 2.85, 6.8);
+    meetingGroup.add(projScreenFrame, projScreen);
+
+    const projBody = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.6), mat('#FFFDF9', 0.3));
+    projBody.position.set(-8.9, 1.28, 6.8);
+    const projLens = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 16), mat('#3B6EA5', 0.2));
+    projLens.rotation.z = Math.PI / 2;
+    projLens.position.set(-9.3, 1.28, 6.8);
+    const beamCone = new THREE.Mesh(
+      new THREE.ConeGeometry(1.15, 5.8, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: '#FFF3C4', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beamCone.rotation.z = -Math.PI / 2;
+    beamCone.position.set(-12.2, 1.92, 6.8);
+    beamCone.rotation.x = 0.1;
+    meetingGroup.add(projBody, projLens, beamCone);
+    studio.add(meetingGroup);
+    registerInteractive(meetingGroup, 'meeting', '전용 회의실 · 회의록 & 빔 프로젝터');
+
+    // Back-Right Zone: AI Staff Workspace (김제미 & 김뮤즈)
+    const gDesk = createWorkDesk(3.2, 1.45, '#DFD3C3');
+    const gm1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.7, 0.08), new THREE.MeshStandardMaterial({ map: createChartTexture(), roughness: 0.4 }));
+    gm1.position.set(0, 1.58, -0.25);
+    const gChair = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.54, 0.84), mat('#7A8B76'));
+    gChair.position.set(0, 0.37, 1.05);
+    gDesk.add(gm1, gChair);
+    gDesk.position.set(4.5, 0, -7.8);
+    studio.add(gDesk);
+    registerInteractive(gDesk, 'gemini', '김제미 자리 · 분석 메모장 열기');
+
+    const mDesk = createWorkDesk(3.2, 1.45, '#DFD3C3');
+    const mm1 = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.7, 0.08), mat('#3B332E'));
+    mm1.position.set(0, 1.58, -0.25);
+    const museChair = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.54, 0.84), mat('#C87D55'));
+    museChair.position.set(0, 0.37, 1.05);
+    mDesk.add(mm1, museChair);
+    mDesk.position.set(10.2, 0, -7.8);
+    studio.add(mDesk);
+    registerInteractive(mDesk, 'muse', '김뮤즈 자리 · 카드뉴스 편집기 열기');
+
+    // 김영상 편집장실
+    const editorOffice = new THREE.Group();
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#EAF4FA', transparent: true, opacity: 0.24, roughness: 0.05, metalness: 0.05, reflectivity: 0.6
+    });
+    const frameCol = '#6E5A4B';
+    const partWoodFront = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.36, 0.18), mat('#B89674', 0.78));
+    partWoodFront.position.set(10.2, 0.28, 1.6);
+    const partGlassFront = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.0, 0.08), glassMat);
+    partGlassFront.position.set(10.2, 1.96, 1.6);
+    const topRailFront = new THREE.Mesh(new THREE.BoxGeometry(9.68, 0.12, 0.16), mat(frameCol));
+    topRailFront.position.set(10.2, 3.5, 1.6);
+    [5.4, 8.6, 11.8, 15.0].forEach(mx => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.15, 0.14), mat(frameCol));
+      m.position.set(mx, 1.92, 1.6);
+      editorOffice.add(m);
+    });
+
+    const partWoodSide = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 8.6), mat('#B89674', 0.78));
+    partWoodSide.position.set(5.4, 0.28, 5.9);
+    const partGlassSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 8.6), glassMat);
+    partGlassSide.position.set(5.4, 1.96, 5.9);
+    const topRailSide = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 8.68), mat(frameCol));
+    topRailSide.position.set(5.4, 3.5, 5.9);
+    [3.8, 6.8, 9.8].forEach(mz => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.15, 0.1), mat(frameCol));
+      m.position.set(5.4, 1.92, mz);
+      editorOffice.add(m);
+    });
+    editorOffice.add(partWoodFront, partGlassFront, topRailFront, partWoodSide, partGlassSide, topRailSide);
+
+    const edRug = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.04, 8.2), mat('#E1D7C8', 0.96));
+    edRug.position.set(10.2, 0.12, 6.6);
+    editorOffice.add(edRug);
+
+    const bossSofa = new THREE.Group();
+    const bsBase = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.44, 4.6), mat('#8F7B68', 0.9));
+    bsBase.position.y = 0.32;
+    const bsBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.98, 4.6), mat('#7A6857', 0.9));
+    bsBack.position.set(-0.62, 0.8, 0);
+    const bsArm1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.7, 0.3), mat('#6E5D4D', 0.9));
+    bsArm1.position.set(0, 0.57, -2.15);
+    const bsArm2 = bsArm1.clone(); bsArm2.position.z = 2.15;
+    [-1.35, 0, 1.35].forEach(cz => {
+      const cush = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.18, 1.24), mat('#C4B3A0', 0.94));
+      cush.position.set(0.1, 0.62, cz);
+      bossSofa.add(cush);
+    });
+    bossSofa.add(bsBase, bsBack, bsArm1, bsArm2);
+    bossSofa.position.set(7.0, 0.1, 6.5);
+    editorOffice.add(bossSofa);
+
+    const eDesk = createWorkDesk(4.0, 1.65, '#B89674');
+    const em1 = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.76, 0.08), mat('#3B332E'));
+    em1.position.set(-0.72, 1.68, -0.32); em1.rotation.y = 0.18;
+    const em2 = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.76, 0.08), mat('#3B332E'));
+    em2.position.set(0.72, 1.68, -0.32); em2.rotation.y = -0.18;
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 0.58), mat('#3B332E'));
+    tray.position.set(-1.3, 1.21, 0.25);
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.46), mat('#C87D55'));
+    paper.position.set(-1.3, 1.28, 0.25);
+    const nameplate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.14), mat('#3B332E'));
+    nameplate.position.set(1.2, 1.25, 0.45);
+    const eChair = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.64, 0.92), mat('#3B332E'));
+    eChair.position.set(0, 0.42, 1.2);
+    eDesk.add(em1, em2, tray, paper, nameplate, eChair);
+    eDesk.position.set(12.8, 0, 6.6);
+    editorOffice.add(eDesk);
+
+    studio.add(editorOffice);
+    registerInteractive(editorOffice, 'editor', '김영상 편집장실 · 결재함 & 백로그');
+
+    const lampGroup = new THREE.Group();
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 16), mat('#3B332E'));
+    const lStem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 12), mat('#3B332E'));
+    lStem.position.y = 0.36;
+    const lShadeMat = new THREE.MeshStandardMaterial({ color: '#E9BE82', emissive: '#FFC97A', emissiveIntensity: 0.25, roughness: 0.4 });
+    const lShade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.35, 18, 1, true), lShadeMat);
+    lShade.position.y = 0.75;
+    lampGroup.add(lBase, lStem, lShade);
+    lampGroup.position.set(11.6, 1.16, 6.25);
+    studio.add(lampGroup);
+    registerInteractive(lampGroup, 'timer', '책상 램프 · 25분 뽀모도로 타이머');
+
+    function addPlant(x, z) {
+      const p = new THREE.Group();
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.32, 0.66, 16), mat('#C87D55'));
+      pot.position.y = 0.42;
+      const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), mat('#7A8B76'));
+      leaf.position.y = 1.12;
+      p.add(pot, leaf);
+      p.position.set(x, 0, z);
+      p.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+      studio.add(p);
+    }
+    addPlant(-14.2, 6.8);
+    addPlant(14.2, -10.5);
+    addPlant(6.0, 9.8);
+    addPlant(-3.4, -11.0);
+
+    const actors = {
+      editor: {
+        mesh: createChar('#3B332E', '#231D19', false),
+        pos: new THREE.Vector3(12.8, 0.1, 7.8),
+        targets: {
+          work: new THREE.Vector3(12.8, 0.1, 7.8),
+          meeting: meetingSeatPos[0],
+          break: new THREE.Vector3(7.5, 0.1, 6.5),
+          water: new THREE.Vector3(-5.2, 0.1, -6.4)
+        }
+      },
+      gemini: {
+        mesh: createChar('#7A8B76', '#3B332E', true),
+        pos: new THREE.Vector3(4.5, 0.1, -6.75),
+        targets: {
+          work: new THREE.Vector3(4.5, 0.1, -6.75),
+          meeting: meetingSeatPos[1],
+          break: new THREE.Vector3(-12.6, 0.1, -5.4),
+          water: new THREE.Vector3(-4.3, 0.1, -7.2)
+        }
+      },
+      muse: {
+        mesh: createChar('#C87D55', '#4E392E', false),
+        pos: new THREE.Vector3(10.2, 0.1, -6.75),
+        targets: {
+          work: new THREE.Vector3(10.2, 0.1, -6.75),
+          meeting: meetingSeatPos[2],
+          break: new THREE.Vector3(-9.8, 0.1, -3.6),
+          water: new THREE.Vector3(-6.1, 0.1, -7.2)
+        }
+      }
+    };
+    Object.values(actors).forEach(a => { a.mesh.position.copy(a.pos); studio.add(a.mesh); });
+
+    function setTimeOfDay(mode) {
+      appState.time = mode;
+      document.querySelectorAll('.time-btn').forEach(b => {
+        const active = b.dataset.time === mode;
+        b.classList.toggle('bg-espresso', active);
+        b.classList.toggle('text-white', active);
+      });
+      if (mode === 'day') {
+        scene.background.set('#FAF7F2'); winSkyMat.color.set('#CFE3EE');
+        sunLight.color.set('#FFF5E4'); sunLight.intensity = 0.9; hemiLight.intensity = 0.85;
+        deskLampLight.intensity = 0.2; lShadeMat.emissiveIntensity = 0.25;
+      } else if (mode === 'sunset') {
+        scene.background.set('#F4E2D0'); winSkyMat.color.set('#F2AE7E');
+        sunLight.color.set('#FFB07A'); sunLight.intensity = 0.85; hemiLight.intensity = 0.65;
+        deskLampLight.intensity = 0.9; lShadeMat.emissiveIntensity = 0.8;
+      } else {
+        scene.background.set('#2B2623'); winSkyMat.color.set('#1F2A38');
+        sunLight.color.set('#9FB5D1'); sunLight.intensity = 0.35; hemiLight.intensity = 0.32;
+        deskLampLight.intensity = 2.0; lShadeMat.emissiveIntensity = 1.6;
+      }
+    }
+
+    function setStudioMode(mode) {
+      appState.mode = mode;
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        const active = b.dataset.mode === mode;
+        b.classList.toggle('bg-espresso', active);
+        b.classList.toggle('text-white', active);
+      });
+    }
+
+    function openPanel(id) {
+      const panel = document.getElementById('sidePanel');
+      const title = document.getElementById('panelTitle');
+      const body = document.getElementById('panelBody');
+      if (id === 'window') {
+        const next = appState.time === 'day' ? 'sunset' : appState.time === 'sunset' ? 'night' : 'day';
+        setTimeOfDay(next);
+        return;
+      }
+      if (id === 'gemini') {
+        title.textContent = '김제미 · 농구 데이터 분석실';
+        body.innerHTML = `<p class="text-muted">KBL·NBA·대학농구 2차 지표 메모장 (자동 저장)</p><textarea class="w-full h-56 p-3 rounded-xl border border-[#E6DDD0] bg-base outline-none" oninput="appState.geminiNote=this.value;localStorage.setItem('ys_gemini',this.value)">${appState.geminiNote}</textarea>`;
+      } else if (id === 'muse') {
+        title.textContent = '김뮤즈 · 인스타 카드뉴스 편집기';
+        body.innerHTML = `<p class="text-muted">4:5 카드뉴스 슬라이드 카피 초안 (자동 저장)</p><textarea class="w-full h-56 p-3 rounded-xl border border-[#E6DDD0] bg-base outline-none" oninput="appState.museDraft=this.value;localStorage.setItem('ys_muse',this.value)">${appState.museDraft}</textarea>`;
+      } else if (id === 'editor' || id === 'board') {
+        title.textContent = '김영상 편집장실 · 결재함 & 현황판';
+        body.innerHTML = `<div class="p-3 rounded-xl bg-surface">대기 중인 카드뉴스: <strong>4쿼터 열세 원인 분석</strong></div><button onclick="this.textContent='최종 승인 완료 ✓';this.classList.add('bg-sage')" class="w-full py-2.5 rounded-xl bg-terracotta text-white font-semibold">최종 승인하기</button>`;
+      } else if (id === 'water') {
+        title.textContent = '정수기 · 수분 섭취 체크';
+        body.innerHTML = `<div class="text-center py-4"><div class="text-3xl font-bold text-espresso" id="waterNum">${appState.waterCount}잔</div><button onclick="appState.waterCount++;localStorage.setItem('ys_water',appState.waterCount);document.getElementById('waterNum').textContent=appState.waterCount+'잔'" class="mt-3 px-4 py-2 rounded-xl bg-terracotta text-white font-semibold">물 한 잔 마시기 +1</button></div>`;
+      } else if (id === 'meeting') {
+        title.textContent = '전용 회의실';
+        body.innerHTML = `<p class="text-muted">모드를 전환해 팀원들을 회의실로 부르세요.</p><button onclick="setStudioMode('meeting')" class="w-full py-2.5 rounded-xl bg-espresso text-white font-semibold">회의실로 소집하기</button>`;
+      } else if (id === 'lounge') {
+        title.textContent = '휴게 라운지';
+        body.innerHTML = `<p class="text-muted">소파·빈백·안마의자에서 잠시 쉬어가세요.</p><button onclick="setStudioMode('break')" class="w-full py-2.5 rounded-xl bg-sage text-white font-semibold">휴식 모드 시작</button>`;
+      } else {
+        title.textContent = '집중 타이머';
+        body.innerHTML = `<p class="text-muted">25분 뽀모도로 집중 세션으로 분석과 검수에 몰입해 보세요.</p>`;
+      }
+      panel.classList.remove('translate-x-[120%]');
+    }
+
+    function closePanel() {
+      document.getElementById('sidePanel').classList.add('translate-x-[120%]');
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const tooltip = document.getElementById('tooltip');
+
+    function getHit(e) {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactives, true);
+      if (!hits.length) return null;
+      let obj = hits[0].object;
+      while (obj && !obj.userData.id) obj = obj.parent;
+      return obj ? obj.userData : null;
+    }
+
+    window.addEventListener('mousemove', e => {
+      const hit = getHit(e);
+      if (hit) {
+        tooltip.textContent = hit.label;
+        tooltip.style.left = (e.clientX + 12) + 'px';
+        tooltip.style.top = (e.clientY + 12) + 'px';
+        tooltip.classList.remove('hidden');
+        document.body.style.cursor = 'pointer';
+      } else {
+        tooltip.classList.add('hidden');
+        document.body.style.cursor = 'default';
+      }
+    });
+
+    window.addEventListener('click', e => {
+      if (e.target.closest('header, nav, aside')) return;
+      const hit = getHit(e);
+      if (hit) openPanel(hit.id);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      Object.values(actors).forEach(a => {
+        const target = a.targets[appState.mode] || a.targets.work;
+        const dist = a.pos.distanceTo(target);
+        if (dist > 0.08) {
+          a.pos.lerp(target, 0.045);
+          a.mesh.position.set(a.pos.x, a.pos.y + Math.abs(Math.sin(t * 9)) * 0.12, a.pos.z);
+        } else {
+          a.mesh.position.set(a.pos.x, a.pos.y + Math.sin(t * 2.5) * 0.03, a.pos.z);
+        }
+        if (dist > 0.12) {
+          a.mesh.rotation.y = Math.atan2(target.x - a.pos.x, target.z - a.pos.z);
+        } else if (appState.mode === 'meeting') {
+          a.mesh.rotation.y = Math.atan2(-10.0 - a.pos.x, 6.8 - a.pos.z);
+        } else if (appState.mode === 'work') {
+          a.mesh.rotation.y = Math.PI;
+        }
+      });
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
