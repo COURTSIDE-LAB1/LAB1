@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>동물 캐릭터 편집장실 결재 스튜디오</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4efe6;
+      --panel: #fffdf9;
+      --ink: #241f1b;
+      --muted: #6c6258;
+      --line: #e2d8c9;
+      --accent: #b85d2b;
+      --accent-soft: #f7e7dc;
+      --ok: #2c6e49;
+      --ok-soft: #e6f2eb;
+      --warn: #9b2c2c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line);
+    }
+    header h1 { margin: 0; font-size: 16px; }
+    header .sub { font-size: 12px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; align-items: center; }
+    .badge {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--line); background: #faf6f0; cursor: pointer;
+    }
+    .badge.pending { background: var(--accent-soft); border-color: #e2b597; color: var(--accent); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      height: 100%;
+      min-height: 0;
+    }
+    @media (max-width: 920px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
+    }
+    #sceneWrap { position: relative; background: #ebe3d5; min-height: 0; }
+    .hud-tip {
+      position: absolute; left: 12px; bottom: 12px;
+      background: rgba(36, 31, 27, 0.78); color: #fff8f0;
+      padding: 7px 11px; border-radius: 10px; font-size: 12px; pointer-events: none;
+    }
+    .side {
+      background: var(--panel); border-left: 1px solid var(--line);
+      padding: 14px; overflow: auto; display: grid; gap: 12px; align-content: start;
+    }
+    .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff; }
+    .card h2 { margin: 0 0 8px; font-size: 14px; }
+    label { display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin: 8px 0 3px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+      font-size: 13px; font-family: inherit; background: #fffdf9;
+    }
+    textarea { min-height: 62px; resize: vertical; }
+    button { border: 0; border-radius: 8px; padding: 8px 11px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 10px; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .btn-ghost { background: #efe8dd; color: var(--ink); }
+    .job {
+      border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; margin-top: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .job-title { font-size: 13px; font-weight: 700; }
+    .job-meta { font-size: 11px; color: var(--muted); }
+    .log {
+      font-family: ui-monospace, monospace; font-size: 11px; background: #1e1a17; color: #f4ece2;
+      border-radius: 10px; padding: 9px; max-height: 120px; overflow: auto; display: grid; gap: 3px;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(24, 19, 15, 0.5);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 40;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 500px; background: var(--panel); border-radius: 16px;
+      padding: 18px; border: 1px solid var(--line); display: grid; gap: 10px;
+    }
+    .preview {
+      background: #faf6f0; border: 1px solid var(--line); border-radius: 10px;
+      padding: 11px; font-size: 13px; white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>동물 편집장실 결재 스튜디오</h1>
+      <div class="sub">편집장 곰 · 김뮤즈 여우(자료수집/기획초안) · 김제미 강아지(주제발굴/카드뉴스)</div>
+    </div>
+    <div class="badges">
+      <button class="badge pending" id="pendingBadge">결재 대기 0건</button>
+      <span class="badge" id="approvedBadge">승인 0건</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div id="sceneWrap">
+      <div class="hud-tip">드래그: 시점 회전 · 휠: 줌 · 직원 캐릭터가 끝나면 편집장실 앞 결재 라인으로 걸어옵니다</div>
+    </div>
+
+    <aside class="side">
+      <section class="card">
+        <h2>업무 지시</h2>
+        <label>담당 AI</label>
+        <select id="assignee">
+          <option value="kimmuse">김뮤즈 (여우 · 자료수집/기획초안/보조)</option>
+          <option value="kimgemi">김제미 (강아지 · 주제발굴/카드뉴스)</option>
+        </select>
+        <label>업무 유형</label>
+        <select id="taskType"></select>
+        <label>제목</label>
+        <input id="title" placeholder="예: KBL 최근 5경기 스페이싱 수집" />
+        <label>초안 / 출처 메모</label>
+        <textarea id="draftText" placeholder="예: KBL 공식, NBA.com | TS% 62.4%"></textarea>
+        <label>작업 시간(초)</label>
+        <input id="workSec" type="number" min="1" max="12" value="2" />
+        <button class="btn-primary" id="assignBtn">지시하고 작업 시작</button>
+      </section>
+
+      <section class="card">
+        <h2>업무 목록</h2>
+        <div id="jobList"></div>
+      </section>
+
+      <section class="card">
+        <h2>이벤트 로그</h2>
+        <div class="log" id="eventLog"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong id="modalTitle">결재 검토</strong>
+        <button class="btn-ghost" id="closeModal">닫기</button>
+      </div>
+      <div class="job-meta" id="modalMeta"></div>
+      <div class="preview" id="modalPreview"></div>
+      <label>편집장 코멘트</label>
+      <textarea id="feedbackInput" placeholder="승인 메모 또는 반려 사유"></textarea>
+      <label style="display:flex; gap:6px; align-items:center; font-size:12px; color:var(--ink);">
+        <input type="checkbox" id="handoffCheck" style="width:auto;" checked />
+        김뮤즈 자료수집/기획초안 승인 시 김제미 카드뉴스 자동 바통터치
+      </label>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn-warn" id="rejectBtn">반려</button>
+        <button class="btn-ok" id="approveBtn">승인</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------------- 1. 3D 동물 오피스 ----------------
+    const wrap = document.getElementById("sceneWrap");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#ece3d3");
+
+    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+    camera.position.set(0, 8.5, 12.5);
+    camera.lookAt(0, 0.6, -0.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.shadowMap.enabled = true;
+    wrap.appendChild(renderer.domElement);
+
+    // 간단 마우스 회전/줌
+    let isDragging = false, prevX = 0, yaw = 0, dist = 15.2;
+    renderer.domElement.addEventListener("pointerdown", (e) => { isDragging = true; prevX = e.clientX; });
+    window.addEventListener("pointerup", () => { isDragging = false; });
+    window.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      yaw -= (e.clientX - prevX) * 0.008;
+      prevX = e.clientX;
+      camera.position.x = Math.sin(yaw) * dist;
+      camera.position.z = Math.cos(yaw) * dist;
+      camera.lookAt(0, 0.7, -0.4);
+    });
+    renderer.domElement.addEventListener("wheel", (e) => {
+      dist = Math.min(24, Math.max(8, dist + e.deltaY * 0.01));
+      camera.position.x = Math.sin(yaw) * dist;
+      camera.position.z = Math.cos(yaw) * dist;
+      camera.lookAt(0, 0.7, -0.4);
+    }, { passive: true });
+
+    scene.add(new THREE.AmbientLight("#fff6ea", 0.85));
+    const dirLight = new THREE.DirectionalLight("#ffffff", 0.75);
+    dirLight.position.set(6, 12, 8);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // 바닥 & 구역
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 0.3, 11),
+      new THREE.MeshStandardMaterial({ color: "#dfd3c0" })
+    );
+    floor.position.y = -0.15;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    function makeDesk(x, z, color = "#8b5e3c") {
+      const g = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 1.2), new THREE.MeshStandardMaterial({ color }));
+      top.position.y = 0.85;
+      top.castShadow = true;
+      g.add(top);
+      [[-1.1, -0.45], [1.1, -0.45], [-1.1, 0.45], [1.1, 0.45]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), new THREE.MeshStandardMaterial({ color: "#5c3d28" }));
+        leg.position.set(lx, 0.425, lz);
+        g.add(leg);
+      });
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    // 편집장실 책상 & 직원 책상
+    makeDesk(0, -3.2, "#6f472b");
+    makeDesk(-4.2, 2.2, "#9a6b47");
+    makeDesk(4.2, 2.2, "#9a6b47");
+
+    function createAnimalCharacter({ bodyColor, earColor, kind }) {
+      const root = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor });
+      const earMat = new THREE.MeshStandardMaterial({ color: earColor });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), bodyMat);
+      body.scale.set(1, 1.15, 0.92);
+      body.position.y = 0.65;
+      body.castShadow = true;
+      root.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 16), bodyMat);
+      head.position.y = 1.48;
+      head.castShadow = true;
+      root.add(head);
+
+      // 귀 모양 분기
+      if (kind === "bear") {
+        [-0.34, 0.34].forEach((ex) => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), earMat);
+          ear.position.set(ex, 1.88, 0);
+          root.add(ear);
+        });
+      } else if (kind === "fox") {
+        [-0.28, 0.28].forEach((ex) => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 10), earMat);
+          ear.position.set(ex, 1.98, 0);
+          ear.rotation.z = ex > 0 ? -0.22 : 0.22;
+          root.add(ear);
+        });
+      } else {
+        // 강아지 처진 귀
+        [-0.44, 0.44].forEach((ex) => {
+          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.22), earMat);
+          ear.position.set(ex, 1.38, 0);
+          ear.rotation.z = ex > 0 ? -0.25 : 0.25;
+          root.add(ear);
+        });
+      }
+
+      // 눈
+      const eyeMat = new THREE.MeshBasicMaterial({ color: "#1d1917" });
+      [-0.15, 0.15].forEach((x) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
+        eye.position.set(x, 1.54, 0.41);
+        root.add(eye);
+      });
+
+      // 상태 표시 배지
+      const badge = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 12),
+        new THREE.MeshBasicMaterial({ color: "#b85d2b" })
+      );
+      badge.position.y = 2.38;
+      badge.visible = false;
+      root.add(badge);
+
+      scene.add(root);
+      return { root, badge, targetPos: null, reactionTimer: 0, reactionType: null, homePos: new THREE.Vector3() };
+    }
+
+    const chief = createAnimalCharacter({ bodyColor: "#8c6239", earColor: "#5c3d24", kind: "bear" });
+    chief.root.position.set(0, 0, -4.4);
+
+    const actors = {
+      kimmuse: createAnimalCharacter({ bodyColor: "#d96b27", earColor: "#3b2314", kind: "fox" }),
+      kimgemi: createAnimalCharacter({ bodyColor: "#e6c38d", earColor: "#9c6f44", kind: "dog" }),
+    };
+    actors.kimmuse.homePos.set(-4.2, 0, 1.0);
+    actors.kimmuse.root.position.copy(actors.kimmuse.homePos);
+    actors.kimgemi.homePos.set(4.2, 0, 1.0);
+    actors.kimgemi.root.position.copy(actors.kimgemi.homePos);
+
+    const QUEUE_SLOTS = [
+      new THREE.Vector3(-1.1, 0, -1.5),
+      new THREE.Vector3(1.1, 0, -1.5),
+    ];
+
+    function trigger3DEvent(type, job) {
+      const actor = actors[job.assignee];
+      if (!actor) return;
+
+      if (type === "ASSIGN_WORK" || type === "RETURN_DESK") {
+        actor.targetPos = actor.homePos.clone();
+        actor.badge.visible = false;
+      } else if (type === "MOVE_TO_OFFICE") {
+        const slot = QUEUE_SLOTS[job.queueSlot ?? 0];
+        actor.targetPos = slot.clone();
+        actor.badge.material.color.set("#d97706");
+        actor.badge.visible = true;
+      } else if (type === "NOTIFY_CHIEF") {
+        actor.badge.material.color.set("#b85d2b");
+        actor.badge.visible = true;
+        chief.reactionType = "WAVE";
+        chief.reactionTimer = 1.2;
+      } else if (type === "PLAY_YES") {
+        actor.reactionType = "YES";
+        actor.reactionTimer = 1.1;
+        actor.badge.material.color.set("#2c6e49");
+        actor.badge.visible = true;
+      } else if (type === "PLAY_NO") {
+        actor.reactionType = "NO";
+        actor.reactionTimer = 1.1;
+        actor.badge.material.color.set("#9b2c2c");
+        actor.badge.visible = true;
+      }
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const t = clock.elapsedTime;
+
+      // 편집장 숨쉬기/호출 반응
+      chief.root.position.y = Math.sin(t * 2.2) * 0.04;
+      if (chief.reactionTimer > 0) {
+        chief.reactionTimer -= dt;
+        chief.root.position.y = Math.abs(Math.sin(t * 14)) * 0.35;
+      }
+
+      Object.values(actors).forEach((actor) => {
+        if (actor.targetPos) {
+          const delta = actor.targetPos.clone().sub(actor.root.position);
+          delta.y = 0;
+          if (delta.length() > 0.08) {
+            delta.normalize();
+            actor.root.position.addScaledVector(delta, dt * 3.4);
+            actor.root.rotation.y = Math.atan2(delta.x, delta.z);
+            actor.root.position.y = Math.abs(Math.sin(t * 12)) * 0.18;
+          } else {
+            actor.root.position.x = actor.targetPos.x;
+            actor.root.position.z = actor.targetPos.z;
+            actor.targetPos = null;
+            actor.root.rotation.y = Math.PI; // 편집장실 바라보기
+          }
+        } else if (actor.reactionTimer > 0) {
+          actor.reactionTimer -= dt;
+          if (actor.reactionType === "YES") {
+            actor.root.position.y = Math.abs(Math.sin(t * 16)) * 0.42;
+          } else if (actor.reactionType === "NO") {
+            actor.root.rotation.y = Math.PI + Math.sin(t * 24) * 0.35;
+          }
+        } else {
+          actor.root.position.y = Math.sin(t * 2.5) * 0.04;
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ---------------- 2. 결재 파이프라인 & UI ----------------
+    const STAFF_TASKS = {
+      kimmuse: [
+        { value: "DATA_COLLECTION", label: "기록/자료 수집 (KBL·NBA·NCAA)" },
+        { value: "PLANNING_DRAFT", label: "기획 초안 제안" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작 지원" },
+      ],
+      kimgemi: [
+        { value: "TOPIC_IDEATION", label: "콘텐츠 주제 발굴" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작" },
+      ],
+    };
+    const STAFF_NAME = { kimmuse: "김뮤즈(여우)", kimgemi: "김제미(강아지)" };
+    const state = { jobs: [], queueSlots: [null, null], activeJobId: null };
+    const el = (id) => document.getElementById(id);
+
+    function logEvent(type, job) {
+      const line = document.createElement("div");
+      line.textContent = `${type} · ${STAFF_NAME[job.assignee]} · ${job.title}`;
+      el("eventLog").prepend(line);
+      trigger3DEvent(type, job);
+    }
+
+    function syncTasks() {
+      const a = el("assignee").value;
+      el("taskType").innerHTML = STAFF_TASKS[a].map((t) => `<option value="${t.value}">${t.label}</option>`).join("");
+    }
+
+    function releaseSlot(id) {
+      const i = state.queueSlots.indexOf(id);
+      if (i !== -1) state.queueSlots[i] = null;
+    }
+
+    function scheduleFinish(jobId, sec) {
+      setTimeout(() => {
+        const job = state.jobs.find((j) => j.id === jobId);
+        if (!job || job.status !== "WORKING") return;
+        const slot = state.queueSlots.findIndex((x) => x === null);
+        job.queueSlot = slot === -1 ? 0 : slot;
+        if (slot !== -1) state.queueSlots[slot] = job.id;
+        job.status = "READY_FOR_REVIEW";
+        logEvent("MOVE_TO_OFFICE", job);
+        render();
+
+        setTimeout(() => {
+          if (job.status !== "READY_FOR_REVIEW") return;
+          job.status = "PENDING_APPROVAL";
+          logEvent("NOTIFY_CHIEF", job);
+          render();
+        }, 1200);
+      }, sec * 1000);
+    }
+
+    function createJob({ assignee, taskType, title, draftText, workSec = 2 }) {
+      const job = {
+        id: "j_" + Math.random().toString(36).slice(2, 7),
+        assignee, taskType, title, draftText,
+        status: "WORKING", revisionCount: 0, feedback: "", queueSlot: null,
+      };
+      state.jobs.unshift(job);
+      logEvent("ASSIGN_WORK", job);
+      scheduleFinish(job.id, workSec);
+      render();
+    }
+
+    function openModal(id) {
+      const job = state.jobs.find((j) => j.id === id);
+      if (!job) return;
+      state.activeJobId = id;
+      el("modalTitle").textContent = `결재 · ${job.title}`;
+      el("modalMeta").textContent = `${STAFF_NAME[job.assignee]} · ${job.taskType} · 재작업 ${job.revisionCount}회`;
+      el("modalPreview").textContent = job.draftText + (job.feedback ? `\n\n[이전 코멘트] ${job.feedback}` : "");
+      el("feedbackInput").value = "";
+      el("handoffCheck").checked = job.assignee === "kimmuse" && job.taskType !== "CARD_NEWS";
+      el("modalBg").classList.add("open");
+    }
+
+    function render() {
+      const pending = state.jobs.filter((j) => j.status === "PENDING_APPROVAL");
+      const approved = state.jobs.filter((j) => j.status === "APPROVED");
+      el("pendingBadge").textContent = `결재 대기 ${pending.length}건`;
+      el("approvedBadge").textContent = `승인 ${approved.length}건`;
+      el("jobList").innerHTML = state.jobs.length
+        ? state.jobs.map((j) => `
+          <div class="job">
+            <div>
+              <div class="job-title">${j.title}</div>
+              <div class="job-meta">${STAFF_NAME[j.assignee]} · ${j.status}</div>
+            </div>
+            <button class="${j.status === "PENDING_APPROVAL" ? "btn-ok" : "btn-ghost"}" onclick="openModal('${j.id}')">
+              ${j.status === "PENDING_APPROVAL" ? "결재" : "보기"}
+            </button>
+          </div>
+        `).join("")
+        : `<div class="job-meta">업무를 지시해 보세요.</div>`;
+    }
+
+    el("assignee").addEventListener("change", syncTasks);
+    el("assignBtn").addEventListener("click", () => {
+      createJob({
+        assignee: el("assignee").value,
+        taskType: el("taskType").value,
+        title: el("title").value.trim() || "새 농구 리포트 초안",
+        draftText: el("draftText").value.trim() || "수집/기획 초안 요약",
+        workSec: Math.max(1, Number(el("workSec").value) || 2),
+      });
+      el("title").value = "";
+    });
+    el("pendingBadge").addEventListener("click", () => {
+      const first = state.jobs.find((j) => j.status === "PENDING_APPROVAL");
+      if (first) openModal(first.id);
+    });
+    el("closeModal").addEventListener("click", () => el("modalBg").classList.remove("open"));
+    el("approveBtn").addEventListener("click", () => {
+      const job = state.jobs.find((j) => j.id === state.activeJobId);
+      if (!job) return;
+      const note = el("feedbackInput").value.trim();
+      releaseSlot(job.id);
+      job.status = "APPROVED";
+      job.feedback = note;
+      logEvent("PLAY_YES", job);
+      setTimeout(() => logEvent("RETURN_DESK", job), 900);
+
+      if (el("handoffCheck").checked && job.assignee === "kimmuse") {
+        createJob({
+          assignee: "kimgemi",
+          taskType: "CARD_NEWS",
+          title: `[카드뉴스] ${job.title}`,
+          draftText: `${job.draftText}\n승인 메모: ${note || "없음"}`,
+          workSec: 3,
+        });
+      }
+      el("modalBg").classList.remove("open");
+      render();
+    });
+    el("rejectBtn").addEventListener("click", () => {
+      const job = state.jobs.find((j) => j.id === state.activeJobId);
+      if (!job) return;
+      releaseSlot(job.id);
+      job.revisionCount += 1;
+      job.feedback = el("feedbackInput").value.trim() || "다시 다듬어 주세요.";
+      job.status = "WORKING";
+      logEvent("PLAY_NO", job);
+      setTimeout(() => logEvent("RETURN_DESK", job), 900);
+      scheduleFinish(job.id, 2);
+      el("modalBg").classList.remove("open");
+      render();
+    });
+
+    syncTasks();
+    render();
+  </script>
+</body>
+</html>
