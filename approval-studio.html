@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>편집장 결재 스튜디오 데모</title>
+  <style>
+    :root {
+      --bg: #f6f2eb;
+      --panel: #fffdf9;
+      --ink: #231f1b;
+      --muted: #6c635a;
+      --line: #e4dcd0;
+      --accent: #b85d2b;
+      --accent-soft: #f7e8de;
+      --ok: #2c6e49;
+      --ok-soft: #e6f2eb;
+      --warn: #9b2c2c;
+      --warn-soft: #fdeaea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 24px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 18px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--line); background: #faf6f0; cursor: pointer;
+    }
+    .badge.pending { background: var(--accent-soft); border-color: #e4b79b; color: var(--accent); }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; }
+    @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+      background: #fff; color: var(--ink); font-size: 14px; font-family: inherit;
+    }
+    textarea { min-height: 76px; resize: vertical; }
+    button {
+      border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 12px; }
+    .btn-ghost { background: #efe8dd; color: var(--ink); }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-warn { background: var(--warn); color: #fff; }
+    .job-list { display: grid; gap: 10px; }
+    .job-item {
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: #fff;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .job-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .status-pill {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: #eee7dc;
+    }
+    .status-PENDING_APPROVAL { background: var(--accent-soft); color: var(--accent); }
+    .status-APPROVED { background: var(--ok-soft); color: var(--ok); }
+    .status-WORKING, .status-READY_FOR_REVIEW { background: #eef2f7; color: #334e68; }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      background: #1f1b18; color: #f3ece4; border-radius: 12px; padding: 12px;
+      max-height: 180px; overflow: auto; display: grid; gap: 4px;
+    }
+    /* 결재 모달 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(25, 20, 16, 0.45);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 580px; background: var(--panel); border-radius: 18px;
+      padding: 22px; border: 1px solid var(--line); display: grid; gap: 12px;
+    }
+    .preview-box {
+      background: #faf6f0; border: 1px solid var(--line); border-radius: 12px; padding: 14px; font-size: 13px;
+      white-space: pre-wrap;
+    }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>편집장실 결재 스튜디오</h1>
+        <div class="sub">김뮤즈(자료수집·기획초안·보조제작) / 김제미(주제발굴·카드뉴스) → 편집장 결재 루프</div>
+      </div>
+      <div class="badges">
+        <button class="badge pending" id="openQueueBtn">결재 대기 0건</button>
+        <span class="badge" id="approvedCount">승인 완료 0건</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>새 업무 지시</h2>
+        <label>담당 AI</label>
+        <select id="assignee">
+          <option value="kimmuse">김뮤즈 (기록수집 · 기획초안 · 카드뉴스 지원)</option>
+          <option value="kimgemi">김제미 (주제발굴 · 카드뉴스 제작)</option>
+        </select>
+
+        <label>업무 유형</label>
+        <select id="taskType"></select>
+
+        <label>업무 제목</label>
+        <input id="title" placeholder="예: KBL 최근 5경기 스페이싱·TS% 수집" />
+
+        <label>출처 / CSV 또는 요약 초안</label>
+        <textarea id="draftText" placeholder="예: KBL 공식, NBA.com | 핵심 지표: TS% 62.4%, TOV% 11.2%"></textarea>
+
+        <label>시뮬레이션 작업 시간(초)</label>
+        <input id="workSec" type="number" min="1" max="15" value="2" />
+
+        <button class="btn-primary" id="assignBtn">업무 지시하기</button>
+
+        <div style="margin-top:14px; display:flex; gap:8px;">
+          <input type="file" id="csvInput" accept=".csv" style="display:none;" />
+          <button class="btn-ghost" style="flex:1;" id="csvBtn">CSV 불러와 초안 채우기</button>
+        </div>
+      </section>
+
+      <div style="display:grid; gap:18px;">
+        <section class="card">
+          <h2>진행 및 결재 현황</h2>
+          <div class="job-list" id="jobList"></div>
+        </section>
+
+        <section class="card">
+          <h2>3D 연동 이벤트 훅 로그 (on3DEvent)</h2>
+          <div class="log" id="eventLog"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 결재 모달 -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;" id="modalTitle">결재 검토</h2>
+        <button class="btn-ghost" id="closeModalBtn">닫기</button>
+      </div>
+      <div class="job-meta" id="modalMeta"></div>
+      <div class="preview-box" id="modalPreview"></div>
+      <label>편집장 코멘트 (승인 메모 또는 반려 사유)</label>
+      <textarea id="feedbackInput" placeholder="승인 시 발행 메모, 반려 시 수정 지시를 입력하세요."></textarea>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--ink);">
+        <input type="checkbox" id="handoffCheckbox" style="width:auto;" checked />
+        김뮤즈의 자료수집/기획초안 승인 시 김제미에게 카드뉴스 제작 자동 바통터치
+      </label>
+      <div class="modal-actions">
+        <button class="btn-warn" id="rejectBtn">반려 (재작업)</button>
+        <button class="btn-ok" id="approveBtn">승인</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STAFF_TASKS = {
+      kimmuse: [
+        { value: "DATA_COLLECTION", label: "기록/자료 수집 (KBL·NBA·NCAA)" },
+        { value: "PLANNING_DRAFT", label: "기획 초안 제안" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작 지원" },
+      ],
+      kimgemi: [
+        { value: "TOPIC_IDEATION", label: "콘텐츠 주제 발굴" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작" },
+      ],
+    };
+
+    const STAFF_NAME = { kimmuse: "김뮤즈", kimgemi: "김제미" };
+    const STATUS_LABEL = {
+      WORKING: "업무 중",
+      READY_FOR_REVIEW: "편집장실 이동 중",
+      PENDING_APPROVAL: "결재 대기",
+      APPROVED: "승인 완료",
+      REJECTED: "반려",
+    };
+
+    const state = {
+      jobs: [],
+      queueSlots: [null, null],
+      activeJobId: null,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function log3D(type, job) {
+      const time = new Date().toLocaleTimeString("ko-KR", { hour12: false });
+      const line = document.createElement("div");
+      line.textContent = `[${time}] ${type} → ${STAFF_NAME[job.assignee]} (${job.title})`;
+      el("eventLog").prepend(line);
+    }
+
+    function syncTaskSelect() {
+      const assignee = el("assignee").value;
+      const select = el("taskType");
+      select.innerHTML = STAFF_TASKS[assignee]
+        .map((t) => `<option value="${t.value}">${t.label}</option>`)
+        .join("");
+    }
+
+    function scheduleWorkFinish(jobId, seconds) {
+      setTimeout(() => {
+        const job = state.jobs.find((j) => j.id === jobId);
+        if (!job || job.status !== "WORKING") return;
+
+        job.status = "READY_FOR_REVIEW";
+        log3D("MOVE_TO_OFFICE", job);
+        render();
+
+        // 3D 웨이포인트 이동 시간 시뮬레이션 후 결재줄 도착
+        setTimeout(() => {
+          if (job.status !== "READY_FOR_REVIEW") return;
+          const slot = state.queueSlots.findIndex((id) => id === null);
+          if (slot !== -1) {
+            state.queueSlots[slot] = job.id;
+            job.queueSlot = slot;
+            job.status = "PENDING_APPROVAL";
+            log3D("NOTIFY_CHIEF", job);
+            render();
+          }
+        }, 900);
+      }, seconds * 1000);
+    }
+
+    function createJob({ assignee, taskType, title, draftText, workSec = 2, parentJobId = null }) {
+      const job = {
+        id: "job_" + Math.random().toString(36).slice(2, 7),
+        assignee,
+        taskType,
+        title,
+        draftText,
+        parentJobId,
+        status: "WORKING",
+        revisionCount: 0,
+        feedback: "",
+        queueSlot: null,
+      };
+      state.jobs.unshift(job);
+      log3D("ASSIGN_WORK", job);
+      scheduleWorkFinish(job.id, workSec);
+      render();
+      return job;
+    }
+
+    function openModal(jobId) {
+      const job = state.jobs.find((j) => j.id === jobId);
+      if (!job) return;
+      state.activeJobId = job.id;
+      el("modalTitle").textContent = `결재 검토 · ${job.title}`;
+      el("modalMeta").textContent = `담당: ${STAFF_NAME[job.assignee]} | 유형: ${job.taskType} | 재작업: ${job.revisionCount}회`;
+      el("modalPreview").textContent =
+        job.draftText + (job.feedback ? `\n\n[이전 피드백] ${job.feedback}` : "");
+      el("feedbackInput").value = "";
+      el("handoffCheckbox").checked =
+        job.assignee === "kimmuse" && job.taskType !== "CARD_NEWS";
+      el("modalBackdrop").classList.add("open");
+    }
+
+    function closeModal() {
+      state.activeJobId = null;
+      el("modalBackdrop").classList.remove("open");
+    }
+
+    function releaseSlot(jobId) {
+      const idx = state.queueSlots.indexOf(jobId);
+      if (idx !== -1) state.queueSlots[idx] = null;
+    }
+
+    function render() {
+      const pending = state.jobs.filter((j) => j.status === "PENDING_APPROVAL");
+      const approved = state.jobs.filter((j) => j.status === "APPROVED");
+      el("openQueueBtn").textContent = `결재 대기 ${pending.length}건`;
+      el("approvedCount").textContent = `승인 완료 ${approved.length}건`;
+
+      el("jobList").innerHTML = state.jobs.length
+        ? state.jobs
+            .map(
+              (job) => `
+            <div class="job-item">
+              <div>
+                <div><strong>${job.title}</strong> <span class="status-pill status-${job.status}">${STATUS_LABEL[job.status]}</span></div>
+                <div class="job-meta">${STAFF_NAME[job.assignee]} · ${job.taskType} · 재작업 ${job.revisionCount}회</div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                ${
+                  job.status === "PENDING_APPROVAL"
+                    ? `<button class="btn-ok" onclick="openModal('${job.id}')">결재하기</button>`
+                    : `<button class="btn-ghost" onclick="openModal('${job.id}')">보기</button>`
+                }
+              </div>
+            </div>
+          `
+            )
+            .join("")
+        : `<div class="sub">아직 지시된 업무가 없습니다. 왼쪽에서 업무를 배정해 보세요.</div>`;
+    }
+
+    el("assignee").addEventListener("change", syncTaskSelect);
+    el("assignBtn").addEventListener("click", () => {
+      const assignee = el("assignee").value;
+      const taskType = el("taskType").value;
+      const title = el("title").value.trim() || `${STAFF_NAME[assignee]} ${taskType} 초안`;
+      const draftText = el("draftText").value.trim() || "수집/기획 요약 초안이 아직 입력되지 않았습니다.";
+      const workSec = Math.max(1, Number(el("workSec").value) || 2);
+      createJob({ assignee, taskType, title, draftText, workSec });
+      el("title").value = "";
+    });
+
+    el("openQueueBtn").addEventListener("click", () => {
+      const firstPending = state.jobs.find((j) => j.status === "PENDING_APPROVAL");
+      if (firstPending) openModal(firstPending.id);
+    });
+
+    el("closeModalBtn").addEventListener("click", closeModal);
+    el("approveBtn").addEventListener("click", () => {
+      const job = state.jobs.find((j) => j.id === state.activeJobId);
+      if (!job) return;
+      const note = el("feedbackInput").value.trim();
+      const shouldHandoff = el("handoffCheckbox").checked;
+
+      releaseSlot(job.id);
+      job.status = "APPROVED";
+      job.feedback = note;
+      log3D("PLAY_YES", job);
+      log3D("RETURN_DESK", job);
+
+      if (shouldHandoff && job.assignee === "kimmuse") {
+        createJob({
+          assignee: "kimgemi",
+          taskType: "CARD_NEWS",
+          title: `[카드뉴스] ${job.title}`,
+          draftText: `김뮤즈 승인 자료 기반 초안\n${job.draftText}\n메모: ${note || "없음"}`,
+          workSec: 3,
+          parentJobId: job.id,
+        });
+      }
+      closeModal();
+      render();
+    });
+
+    el("rejectBtn").addEventListener("click", () => {
+      const job = state.jobs.find((j) => j.id === state.activeJobId);
+      if (!job) return;
+      const note = el("feedbackInput").value.trim() || "핵심 근거와 톤을 다시 정리해 주세요.";
+      releaseSlot(job.id);
+      job.revisionCount += 1;
+      job.feedback = note;
+      job.status = "WORKING";
+      log3D("PLAY_NO", job);
+      log3D("RETURN_DESK", job);
+      scheduleWorkFinish(job.id, 2);
+      closeModal();
+      render();
+    });
+
+    el("csvBtn").addEventListener("click", () => el("csvInput").click());
+    el("csvInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter(Boolean).slice(0, 6);
+      el("draftText").value = `CSV(${file.name}) 발췌:\n` + lines.join("\n");
+    });
+
+    syncTaskSelect();
+    render();
+  </script>
+</body>
+</html>
