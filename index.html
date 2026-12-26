@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>동물 캐릭터 편집장실 결재 스튜디오</title>
+  <title>Courtside Lab · 동물 편집장실 결재 스튜디오 (Gemini 연동)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     :root {
@@ -31,11 +31,19 @@
     }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-      padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--line);
+      padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
     }
     header h1 { margin: 0; font-size: 16px; }
     header .sub { font-size: 12px; color: var(--muted); }
-    .badges { display: flex; gap: 8px; align-items: center; }
+    .top-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .api-input {
+      width: 210px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+      font-size: 12px; background: #fff;
+    }
+    .model-select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+      font-size: 12px; background: #fff;
+    }
     .badge {
       padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
       border: 1px solid var(--line); background: #faf6f0; cursor: pointer;
@@ -44,12 +52,12 @@
 
     .layout {
       display: grid;
-      grid-template-columns: 1fr 340px;
+      grid-template-columns: 1fr 350px;
       height: 100%;
       min-height: 0;
     }
-    @media (max-width: 920px) {
-      .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
+    @media (max-width: 940px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
     }
     #sceneWrap { position: relative; background: #ebe3d5; min-height: 0; }
     .hud-tip {
@@ -70,6 +78,7 @@
     }
     textarea { min-height: 62px; resize: vertical; }
     button { border: 0; border-radius: 8px; padding: 8px 11px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 10px; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-warn { background: var(--warn); color: #fff; }
@@ -82,7 +91,7 @@
     .job-meta { font-size: 11px; color: var(--muted); }
     .log {
       font-family: ui-monospace, monospace; font-size: 11px; background: #1e1a17; color: #f4ece2;
-      border-radius: 10px; padding: 9px; max-height: 120px; overflow: auto; display: grid; gap: 3px;
+      border-radius: 10px; padding: 9px; max-height: 130px; overflow: auto; display: grid; gap: 3px;
     }
     .modal-bg {
       position: fixed; inset: 0; background: rgba(24, 19, 15, 0.5);
@@ -90,12 +99,12 @@
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 500px; background: var(--panel); border-radius: 16px;
+      width: 100%; max-width: 540px; background: var(--panel); border-radius: 16px;
       padding: 18px; border: 1px solid var(--line); display: grid; gap: 10px;
     }
     .preview {
       background: #faf6f0; border: 1px solid var(--line); border-radius: 10px;
-      padding: 11px; font-size: 13px; white-space: pre-wrap;
+      padding: 12px; font-size: 13px; white-space: pre-wrap; max-height: 300px; overflow: auto;
     }
   </style>
 </head>
@@ -103,9 +112,15 @@
   <header>
     <div>
       <h1>동물 편집장실 결재 스튜디오</h1>
-      <div class="sub">편집장 곰 · 김뮤즈 여우(자료수집/기획초안) · 김제미 강아지(주제발굴/카드뉴스)</div>
+      <div class="sub">편집장 곰 · 김제미 강아지(Gemini API 실연동) · 김뮤즈 여우(Muse 슬롯 준비중)</div>
     </div>
-    <div class="badges">
+    <div class="top-controls">
+      <input type="password" id="apiKeyInput" class="api-input" placeholder="Gemini API Key (브라우저 저장)" />
+      <select id="modelSelect" class="model-select">
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+      </select>
+      <button class="btn-ghost" id="saveKeyBtn">키 저장</button>
       <button class="badge pending" id="pendingBadge">결재 대기 0건</button>
       <span class="badge" id="approvedBadge">승인 0건</span>
     </div>
@@ -113,7 +128,7 @@
 
   <div class="layout">
     <div id="sceneWrap">
-      <div class="hud-tip">드래그: 시점 회전 · 휠: 줌 · 직원 캐릭터가 끝나면 편집장실 앞 결재 라인으로 걸어옵니다</div>
+      <div class="hud-tip">드래그: 회전 · 휠: 줌 · 김제미가 Gemini 초안을 완성하면 편집장실 앞으로 걸어옵니다</div>
     </div>
 
     <aside class="side">
@@ -121,18 +136,16 @@
         <h2>업무 지시</h2>
         <label>담당 AI</label>
         <select id="assignee">
-          <option value="kimmuse">김뮤즈 (여우 · 자료수집/기획초안/보조)</option>
-          <option value="kimgemi">김제미 (강아지 · 주제발굴/카드뉴스)</option>
+          <option value="kimgemi">김제미 (강아지 · Gemini 실연동 · 주제발굴/카드뉴스)</option>
+          <option value="kimmuse">김뮤즈 (여우 · Muse 준비중 · 자료수집/기획초안)</option>
         </select>
         <label>업무 유형</label>
         <select id="taskType"></select>
         <label>제목</label>
-        <input id="title" placeholder="예: KBL 최근 5경기 스페이싱 수집" />
-        <label>초안 / 출처 메모</label>
-        <textarea id="draftText" placeholder="예: KBL 공식, NBA.com | TS% 62.4%"></textarea>
-        <label>작업 시간(초)</label>
-        <input id="workSec" type="number" min="1" max="12" value="2" />
-        <button class="btn-primary" id="assignBtn">지시하고 작업 시작</button>
+        <input id="title" placeholder="예: KBL 최근 5경기 스페이싱 카드뉴스" />
+        <label>지시 메모 / 자료</label>
+        <textarea id="draftText" placeholder="예: KBL·NBA·NCAA 관점, 4장짜리 카드뉴스 카피와 핵심 지표"></textarea>
+        <button class="btn-primary" id="assignBtn">업무 지시하기</button>
       </section>
 
       <section class="card">
@@ -155,21 +168,80 @@
       </div>
       <div class="job-meta" id="modalMeta"></div>
       <div class="preview" id="modalPreview"></div>
-      <label>편집장 코멘트</label>
-      <textarea id="feedbackInput" placeholder="승인 메모 또는 반려 사유"></textarea>
+      <label>편집장 코멘트 (반려 시 김제미가 이 피드백으로 재작성)</label>
+      <textarea id="feedbackInput" placeholder="승인 메모 또는 수정 지시"></textarea>
       <label style="display:flex; gap:6px; align-items:center; font-size:12px; color:var(--ink);">
-        <input type="checkbox" id="handoffCheck" style="width:auto;" checked />
+        <input type="checkbox" id="handoffCheck" style="width:auto;" />
         김뮤즈 자료수집/기획초안 승인 시 김제미 카드뉴스 자동 바통터치
       </label>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
-        <button class="btn-warn" id="rejectBtn">반려</button>
+        <button class="btn-warn" id="rejectBtn">반려 (재작성)</button>
         <button class="btn-ok" id="approveBtn">승인</button>
       </div>
     </div>
   </div>
 
   <script>
-    // ---------------- 1. 3D 동물 오피스 ----------------
+    // ---------------- 1. API 키 관리 (localStorage) ----------------
+    const STORAGE_KEY = "courtside_gemini_api_key";
+    const apiInput = document.getElementById("apiKeyInput");
+    apiInput.value = localStorage.getItem(STORAGE_KEY) || "";
+
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      const k = apiInput.value.trim();
+      if (k) localStorage.setItem(STORAGE_KEY, k);
+      else localStorage.removeItem(STORAGE_KEY);
+      alert(k ? "Gemini API 키가 이 브라우저에만 저장되었습니다." : "저장된 API 키를 지웠습니다.");
+    });
+
+    function getApiKey() {
+      return (apiInput.value || localStorage.getItem(STORAGE_KEY) || "").trim();
+    }
+
+    async function callGeminiDraft(job, feedback = "") {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        return "[API 키 미입력] 상단에 Gemini API Key를 저장하면 김제미가 실제 초안을 작성합니다.\n\n요청: " + job.title;
+      }
+
+      const model = document.getElementById("modelSelect").value;
+      const systemInstruction =
+        "당신은 한국 농구(KBL, NBA, NCAA) 데이터 기반 콘텐츠 스튜디오의 수석 에디터 '김제미'입니다. " +
+        "편집장에게 결재받기 위한 간결하고 실전적인 한국어 초안을 작성하세요. " +
+        "카드뉴스 제작이면 표지 헤드라인과 슬라이드별 카피(3~5장)를, 주제 발굴이면 앵글 3개와 독자 훅을 제시하세요.";
+
+      const prompt = [
+        `업무 유형: ${job.taskType}`,
+        `제목: ${job.title}`,
+        `지시 메모/자료: ${job.draftText || "없음"}`,
+        feedback ? `편집장 반려 피드백 (반드시 반영): ${feedback}` : "",
+      ].filter(Boolean).join("\n");
+
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+          }),
+        }
+      );
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Gemini API 오류 (${res.status}): ${errText.slice(0, 180)}`);
+      }
+
+      const data = await res.json();
+      return (
+        data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim() ||
+        "응답 텍스트가 비어 있습니다."
+      );
+    }
+
+    // ---------------- 2. 3D 동물 오피스 ----------------
     const wrap = document.getElementById("sceneWrap");
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#ece3d3");
@@ -183,7 +255,6 @@
     renderer.shadowMap.enabled = true;
     wrap.appendChild(renderer.domElement);
 
-    // 간단 마우스 회전/줌
     let isDragging = false, prevX = 0, yaw = 0, dist = 15.2;
     renderer.domElement.addEventListener("pointerdown", (e) => { isDragging = true; prevX = e.clientX; });
     window.addEventListener("pointerup", () => { isDragging = false; });
@@ -202,13 +273,18 @@
       camera.lookAt(0, 0.7, -0.4);
     }, { passive: true });
 
+    window.addEventListener("resize", () => {
+      camera.aspect = wrap.clientWidth / wrap.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    });
+
     scene.add(new THREE.AmbientLight("#fff6ea", 0.85));
     const dirLight = new THREE.DirectionalLight("#ffffff", 0.75);
     dirLight.position.set(6, 12, 8);
     dirLight.castShadow = true;
     scene.add(dirLight);
 
-    // 바닥 & 구역
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(14, 0.3, 11),
       new THREE.MeshStandardMaterial({ color: "#dfd3c0" })
@@ -232,7 +308,6 @@
       scene.add(g);
     }
 
-    // 편집장실 책상 & 직원 책상
     makeDesk(0, -3.2, "#6f472b");
     makeDesk(-4.2, 2.2, "#9a6b47");
     makeDesk(4.2, 2.2, "#9a6b47");
@@ -253,7 +328,6 @@
       head.castShadow = true;
       root.add(head);
 
-      // 귀 모양 분기
       if (kind === "bear") {
         [-0.34, 0.34].forEach((ex) => {
           const ear = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), earMat);
@@ -268,7 +342,6 @@
           root.add(ear);
         });
       } else {
-        // 강아지 처진 귀
         [-0.44, 0.44].forEach((ex) => {
           const ear = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.22), earMat);
           ear.position.set(ex, 1.38, 0);
@@ -277,7 +350,6 @@
         });
       }
 
-      // 눈
       const eyeMat = new THREE.MeshBasicMaterial({ color: "#1d1917" });
       [-0.15, 0.15].forEach((x) => {
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
@@ -285,7 +357,6 @@
         root.add(eye);
       });
 
-      // 상태 표시 배지
       const badge = new THREE.Mesh(
         new THREE.SphereGeometry(0.16, 12, 12),
         new THREE.MeshBasicMaterial({ color: "#b85d2b" })
@@ -318,7 +389,6 @@
     function trigger3DEvent(type, job) {
       const actor = actors[job.assignee];
       if (!actor) return;
-
       if (type === "ASSIGN_WORK" || type === "RETURN_DESK") {
         actor.targetPos = actor.homePos.clone();
         actor.badge.visible = false;
@@ -330,7 +400,6 @@
       } else if (type === "NOTIFY_CHIEF") {
         actor.badge.material.color.set("#b85d2b");
         actor.badge.visible = true;
-        chief.reactionType = "WAVE";
         chief.reactionTimer = 1.2;
       } else if (type === "PLAY_YES") {
         actor.reactionType = "YES";
@@ -351,7 +420,6 @@
       const dt = clock.getDelta();
       const t = clock.elapsedTime;
 
-      // 편집장 숨쉬기/호출 반응
       chief.root.position.y = Math.sin(t * 2.2) * 0.04;
       if (chief.reactionTimer > 0) {
         chief.reactionTimer -= dt;
@@ -371,37 +439,33 @@
             actor.root.position.x = actor.targetPos.x;
             actor.root.position.z = actor.targetPos.z;
             actor.targetPos = null;
-            actor.root.rotation.y = Math.PI; // 편집장실 바라보기
+            actor.root.rotation.y = Math.PI;
           }
         } else if (actor.reactionTimer > 0) {
           actor.reactionTimer -= dt;
-          if (actor.reactionType === "YES") {
-            actor.root.position.y = Math.abs(Math.sin(t * 16)) * 0.42;
-          } else if (actor.reactionType === "NO") {
-            actor.root.rotation.y = Math.PI + Math.sin(t * 24) * 0.35;
-          }
+          if (actor.reactionType === "YES") actor.root.position.y = Math.abs(Math.sin(t * 16)) * 0.42;
+          else if (actor.reactionType === "NO") actor.root.rotation.y = Math.PI + Math.sin(t * 24) * 0.35;
         } else {
           actor.root.position.y = Math.sin(t * 2.5) * 0.04;
         }
       });
-
       renderer.render(scene, camera);
     }
     animate();
 
-    // ---------------- 2. 결재 파이프라인 & UI ----------------
+    // ---------------- 3. 결재 파이프라인 & UI ----------------
     const STAFF_TASKS = {
-      kimmuse: [
-        { value: "DATA_COLLECTION", label: "기록/자료 수집 (KBL·NBA·NCAA)" },
-        { value: "PLANNING_DRAFT", label: "기획 초안 제안" },
-        { value: "CARD_NEWS", label: "카드뉴스 제작 지원" },
-      ],
       kimgemi: [
-        { value: "TOPIC_IDEATION", label: "콘텐츠 주제 발굴" },
-        { value: "CARD_NEWS", label: "카드뉴스 제작" },
+        { value: "TOPIC_IDEATION", label: "콘텐츠 주제 발굴 (Gemini)" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작 (Gemini)" },
+      ],
+      kimmuse: [
+        { value: "DATA_COLLECTION", label: "기록/자료 수집 (Muse 준비중)" },
+        { value: "PLANNING_DRAFT", label: "기획 초안 제안 (Muse 준비중)" },
+        { value: "CARD_NEWS", label: "카드뉴스 제작 지원 (Muse 준비중)" },
       ],
     };
-    const STAFF_NAME = { kimmuse: "김뮤즈(여우)", kimgemi: "김제미(강아지)" };
+    const STAFF_NAME = { kimgemi: "김제미(강아지)", kimmuse: "김뮤즈(여우)" };
     const state = { jobs: [], queueSlots: [null, null], activeJobId: null };
     const el = (id) => document.getElementById(id);
 
@@ -422,36 +486,47 @@
       if (i !== -1) state.queueSlots[i] = null;
     }
 
-    function scheduleFinish(jobId, sec) {
-      setTimeout(() => {
-        const job = state.jobs.find((j) => j.id === jobId);
-        if (!job || job.status !== "WORKING") return;
-        const slot = state.queueSlots.findIndex((x) => x === null);
-        job.queueSlot = slot === -1 ? 0 : slot;
-        if (slot !== -1) state.queueSlots[slot] = job.id;
-        job.status = "READY_FOR_REVIEW";
-        logEvent("MOVE_TO_OFFICE", job);
-        render();
+    async function runJobExecution(job, feedback = "") {
+      job.status = "WORKING";
+      render();
 
-        setTimeout(() => {
-          if (job.status !== "READY_FOR_REVIEW") return;
-          job.status = "PENDING_APPROVAL";
-          logEvent("NOTIFY_CHIEF", job);
-          render();
-        }, 1200);
-      }, sec * 1000);
+      try {
+        if (job.assignee === "kimgemi") {
+          job.outputText = await callGeminiDraft(job, feedback);
+        } else {
+          job.outputText =
+            "[Muse 연동 대기] 김뮤즈는 아직 외부 API가 연결되지 않았습니다.\n" +
+            `수집 대상: ${job.title}\n메모: ${job.draftText || "없음"}`;
+        }
+      } catch (err) {
+        job.outputText = `[오류] ${err.message}`;
+      }
+
+      if (job.status !== "WORKING") return;
+      const slot = state.queueSlots.findIndex((x) => x === null);
+      job.queueSlot = slot === -1 ? 0 : slot;
+      if (slot !== -1) state.queueSlots[slot] = job.id;
+      job.status = "READY_FOR_REVIEW";
+      logEvent("MOVE_TO_OFFICE", job);
+      render();
+
+      setTimeout(() => {
+        if (job.status !== "READY_FOR_REVIEW") return;
+        job.status = "PENDING_APPROVAL";
+        logEvent("NOTIFY_CHIEF", job);
+        render();
+      }, 1100);
     }
 
-    function createJob({ assignee, taskType, title, draftText, workSec = 2 }) {
+    function createJob({ assignee, taskType, title, draftText }) {
       const job = {
         id: "j_" + Math.random().toString(36).slice(2, 7),
         assignee, taskType, title, draftText,
-        status: "WORKING", revisionCount: 0, feedback: "", queueSlot: null,
+        outputText: "", status: "WORKING", revisionCount: 0, feedback: "", queueSlot: null,
       };
       state.jobs.unshift(job);
       logEvent("ASSIGN_WORK", job);
-      scheduleFinish(job.id, workSec);
-      render();
+      runJobExecution(job);
     }
 
     function openModal(id) {
@@ -460,7 +535,9 @@
       state.activeJobId = id;
       el("modalTitle").textContent = `결재 · ${job.title}`;
       el("modalMeta").textContent = `${STAFF_NAME[job.assignee]} · ${job.taskType} · 재작업 ${job.revisionCount}회`;
-      el("modalPreview").textContent = job.draftText + (job.feedback ? `\n\n[이전 코멘트] ${job.feedback}` : "");
+      el("modalPreview").textContent =
+        (job.outputText || job.draftText || "작성 중...") +
+        (job.feedback ? `\n\n[이전 피드백] ${job.feedback}` : "");
       el("feedbackInput").value = "";
       el("handoffCheck").checked = job.assignee === "kimmuse" && job.taskType !== "CARD_NEWS";
       el("modalBg").classList.add("open");
@@ -483,7 +560,7 @@
             </button>
           </div>
         `).join("")
-        : `<div class="job-meta">업무를 지시해 보세요.</div>`;
+        : `<div class="job-meta">김제미에게 업무를 지시해 보세요.</div>`;
     }
 
     el("assignee").addEventListener("change", syncTasks);
@@ -491,9 +568,8 @@
       createJob({
         assignee: el("assignee").value,
         taskType: el("taskType").value,
-        title: el("title").value.trim() || "새 농구 리포트 초안",
-        draftText: el("draftText").value.trim() || "수집/기획 초안 요약",
-        workSec: Math.max(1, Number(el("workSec").value) || 2),
+        title: el("title").value.trim() || "KBL 스페이싱 카드뉴스 초안",
+        draftText: el("draftText").value.trim(),
       });
       el("title").value = "";
     });
@@ -517,8 +593,7 @@
           assignee: "kimgemi",
           taskType: "CARD_NEWS",
           title: `[카드뉴스] ${job.title}`,
-          draftText: `${job.draftText}\n승인 메모: ${note || "없음"}`,
-          workSec: 3,
+          draftText: `${job.outputText || job.draftText}\n승인 메모: ${note || "없음"}`,
         });
       }
       el("modalBg").classList.remove("open");
@@ -529,13 +604,11 @@
       if (!job) return;
       releaseSlot(job.id);
       job.revisionCount += 1;
-      job.feedback = el("feedbackInput").value.trim() || "다시 다듬어 주세요.";
-      job.status = "WORKING";
+      job.feedback = el("feedbackInput").value.trim() || "핵심 근거와 슬라이드 구성을 다시 다듬어 주세요.";
       logEvent("PLAY_NO", job);
       setTimeout(() => logEvent("RETURN_DESK", job), 900);
-      scheduleFinish(job.id, 2);
       el("modalBg").classList.remove("open");
-      render();
+      runJobExecution(job, job.feedback);
     });
 
     syncTasks();
