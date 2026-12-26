@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Courtside Lab · 동물 편집장실 결재 스튜디오 (Gemini 연동)</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <title>Courtside Lab · 2D 동물 편집장실 스튜디오</title>
   <style>
     :root {
       --bg: #f4efe6;
@@ -15,8 +14,10 @@
       --accent: #b85d2b;
       --accent-soft: #f7e7dc;
       --ok: #2c6e49;
-      --ok-soft: #e6f2eb;
       --warn: #9b2c2c;
+      --floor: #efe6d8;
+      --rug: #e4cfc0;
+      --wood: #9a6b47;
     }
     * { box-sizing: border-box; }
     body {
@@ -57,14 +58,131 @@
       min-height: 0;
     }
     @media (max-width: 940px) {
-      .layout { grid-template-columns: 1fr; grid-template-rows: 50vh 1fr; }
+      .layout { grid-template-columns: 1fr; grid-template-rows: 52vh 1fr; }
     }
-    #sceneWrap { position: relative; background: #ebe3d5; min-height: 0; }
-    .hud-tip {
-      position: absolute; left: 12px; bottom: 12px;
-      background: rgba(36, 31, 27, 0.78); color: #fff8f0;
-      padding: 7px 11px; border-radius: 10px; font-size: 12px; pointer-events: none;
+
+    /* ---------- 2D 스튜디오 캔버스 ---------- */
+    .stage-wrap {
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; background: #e8dfd1; overflow: auto;
     }
+    .office {
+      position: relative;
+      width: 100%; max-width: 780px; height: 520px;
+      background:
+        repeating-linear-gradient(90deg, rgba(154,107,71,0.06) 0 2px, transparent 2px 46px),
+        var(--floor);
+      border: 6px solid #7d5b42;
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(36, 31, 27, 0.14);
+      overflow: hidden;
+    }
+    .zone-label {
+      position: absolute; font-size: 11px; font-weight: 700; color: #7a6655;
+      letter-spacing: 0.04em; background: rgba(255,253,249,0.75);
+      padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line);
+    }
+    /* 편집장실 (유리벽 느낌) */
+    .chief-room {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+      width: 300px; height: 150px;
+      background: rgba(255, 253, 249, 0.45);
+      border: 3px solid rgba(130, 165, 175, 0.7);
+      border-bottom-style: dashed;
+      border-radius: 12px;
+    }
+    /* 중앙 결재 러그 */
+    .rug {
+      position: absolute; top: 188px; left: 50%; transform: translateX(-50%);
+      width: 240px; height: 84px;
+      background: var(--rug);
+      border: 2px solid #cfa993;
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: #7c5642; font-weight: 700;
+    }
+    /* 책상 & 소품 */
+    .desk {
+      position: absolute; width: 140px; height: 56px;
+      background: var(--wood); border-radius: 8px;
+      border: 2px solid #6b472c;
+      box-shadow: 0 6px 0 rgba(70, 44, 26, 0.25);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff3e6; font-size: 11px; font-weight: 700;
+    }
+    .desk::after {
+      content: "💻"; position: absolute; font-size: 18px; top: 6px;
+    }
+    .desk.chief-desk { top: 44px; left: 50%; transform: translateX(-50%); background: #6f472b; }
+    .desk.muse-desk { top: 310px; left: 74px; }
+    .desk.gemi-desk { top: 310px; right: 74px; }
+
+    .tactic-board {
+      position: absolute; top: 24px; left: 24px;
+      width: 110px; height: 68px; background: #2d5a42;
+      border: 4px solid #8b5e3c; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      color: #e8f5ee; font-size: 10px; font-weight: 700; text-align: center;
+      line-height: 1.3;
+    }
+    .plant { position: absolute; font-size: 28px; user-select: none; }
+    .lounge {
+      position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: 260px; height: 58px;
+      background: #dfd2c1; border: 2px solid #c3b19c; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; gap: 16px;
+      font-size: 12px; color: #5f4e40; font-weight: 700;
+    }
+
+    /* 캐릭터 */
+    .actor {
+      position: absolute;
+      width: 74px; height: 74px;
+      transform: translate(-50%, -50%);
+      transition: left 0.9s cubic-bezier(0.22, 1, 0.36, 1), top 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; z-index: 10;
+    }
+    .avatar {
+      width: 54px; height: 54px; border-radius: 50%;
+      background: #fffdf9; border: 3px solid #6b472c;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; box-shadow: 0 6px 12px rgba(36, 31, 27, 0.16);
+      position: relative;
+    }
+    .actor.muse .avatar { border-color: #d96b27; background: #fff3eb; }
+    .actor.gemi .avatar { border-color: #2c6e49; background: #edf7f1; }
+    .actor-name {
+      margin-top: 4px; font-size: 11px; font-weight: 800;
+      background: rgba(36,31,27,0.82); color: #fff8f0;
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+    }
+    .bubble {
+      position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
+      background: #fff; border: 1.5px solid var(--line); border-radius: 10px;
+      padding: 4px 8px; font-size: 11px; font-weight: 700; color: var(--ink);
+      white-space: nowrap; box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+      opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    }
+    .bubble.show { opacity: 1; }
+    .dot {
+      position: absolute; top: -2px; right: -2px; width: 14px; height: 14px;
+      border-radius: 50%; border: 2px solid #fff; display: none;
+    }
+    .dot.show { display: block; }
+    .bounce { animation: bounce 0.45s ease 2; }
+    .shake { animation: shake 0.4s ease 2; }
+    @keyframes bounce {
+      0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+      50% { transform: translate(-50%, -50%) translateY(-14px); }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+      25% { transform: translate(-50%, -50%) rotate(-8deg); }
+      75% { transform: translate(-50%, -50%) rotate(8deg); }
+    }
+
+    /* ---------- 사이드 패널 ---------- */
     .side {
       background: var(--panel); border-left: 1px solid var(--line);
       padding: 14px; overflow: auto; display: grid; gap: 12px; align-content: start;
@@ -78,7 +196,6 @@
     }
     textarea { min-height: 62px; resize: vertical; }
     button { border: 0; border-radius: 8px; padding: 8px 11px; font-weight: 700; font-size: 12px; cursor: pointer; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 10px; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-warn { background: var(--warn); color: #fff; }
@@ -111,8 +228,8 @@
 <body>
   <header>
     <div>
-      <h1>동물 편집장실 결재 스튜디오</h1>
-      <div class="sub">편집장 곰 · 김제미 강아지(Gemini API 실연동) · 김뮤즈 여우(Muse 슬롯 준비중)</div>
+      <h1>Courtside Lab · 2D 동물 편집장실</h1>
+      <div class="sub">편집장 곰 · 김제미 강아지(Gemini 실연동) · 김뮤즈 여우(Muse 슬롯 준비중)</div>
     </div>
     <div class="top-controls">
       <input type="password" id="apiKeyInput" class="api-input" placeholder="Gemini API Key (브라우저 저장)" />
@@ -126,17 +243,56 @@
   </header>
 
   <div class="layout">
-    <div id="sceneWrap">
-      <div class="hud-tip">드래그: 회전 · 휠: 줌 · 김제미가 Gemini 초안을 완성하면 편집장실 앞으로 걸어옵니다</div>
-    </div>
+    <main class="stage-wrap">
+      <div class="office">
+        <div class="tactic-board">🏀 COURTSIDE<br>TACTIC BOARD</div>
+        <div class="plant" style="top:18px; right:24px;">🪴</div>
+        <div class="plant" style="bottom:20px; left:24px;">🌿</div>
+        <div class="plant" style="bottom:20px; right:24px;">☕</div>
+
+        <div class="chief-room">
+          <span class="zone-label" style="top:6px; left:8px;">편집장실</span>
+        </div>
+        <div class="desk chief-desk"></div>
+
+        <div class="rug">결재 대기 라인</div>
+
+        <div class="desk muse-desk"></div>
+        <span class="zone-label" style="top:284px; left:74px;">리서치 존</span>
+
+        <div class="desk gemi-desk"></div>
+        <span class="zone-label" style="top:284px; right:74px;">콘텐츠 존</span>
+
+        <div class="lounge">🛋️ 스튜디오 라운지 · 휴식 공간</div>
+
+        <!-- 캐릭터 -->
+        <div class="actor" id="actor-chief" style="left:50%; top:120px;">
+          <div class="bubble" id="bubble-chief">대기 중</div>
+          <div class="avatar">🐻</div>
+          <div class="actor-name">편집장 (나)</div>
+        </div>
+
+        <div class="actor muse" id="actor-kimmuse" style="left:144px; top:404px;">
+          <div class="bubble" id="bubble-kimmuse"></div>
+          <div class="avatar">🦊<span class="dot" id="dot-kimmuse"></span></div>
+          <div class="actor-name">김뮤즈</div>
+        </div>
+
+        <div class="actor gemi" id="actor-kimgemi" style="left:636px; top:404px;">
+          <div class="bubble" id="bubble-kimgemi"></div>
+          <div class="avatar">🐶<span class="dot" id="dot-kimgemi"></span></div>
+          <div class="actor-name">김제미</div>
+        </div>
+      </div>
+    </main>
 
     <aside class="side">
       <section class="card">
         <h2>업무 지시</h2>
         <label>담당 AI</label>
         <select id="assignee">
-          <option value="kimgemi">김제미 (강아지 · Gemini 실연동 · 주제발굴/카드뉴스)</option>
-          <option value="kimmuse">김뮤즈 (여우 · Muse 준비중 · 자료수집/기획초안)</option>
+          <option value="kimgemi">김제미 (강아지 · Gemini 실연동)</option>
+          <option value="kimmuse">김뮤즈 (여우 · Muse 준비중)</option>
         </select>
         <label>업무 유형</label>
         <select id="taskType"></select>
@@ -240,217 +396,75 @@
       );
     }
 
-    // ---------------- 2. 3D 동물 오피스 ----------------
-    const wrap = document.getElementById("sceneWrap");
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#ece3d3");
-
-    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
-    camera.position.set(0, 8.5, 12.5);
-    camera.lookAt(0, 0.6, -0.5);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-    renderer.shadowMap.enabled = true;
-    wrap.appendChild(renderer.domElement);
-
-    let isDragging = false, prevX = 0, yaw = 0, dist = 15.2;
-    renderer.domElement.addEventListener("pointerdown", (e) => { isDragging = true; prevX = e.clientX; });
-    window.addEventListener("pointerup", () => { isDragging = false; });
-    window.addEventListener("pointermove", (e) => {
-      if (!isDragging) return;
-      yaw -= (e.clientX - prevX) * 0.008;
-      prevX = e.clientX;
-      camera.position.x = Math.sin(yaw) * dist;
-      camera.position.z = Math.cos(yaw) * dist;
-      camera.lookAt(0, 0.7, -0.4);
-    });
-    renderer.domElement.addEventListener("wheel", (e) => {
-      dist = Math.min(24, Math.max(8, dist + e.deltaY * 0.01));
-      camera.position.x = Math.sin(yaw) * dist;
-      camera.position.z = Math.cos(yaw) * dist;
-      camera.lookAt(0, 0.7, -0.4);
-    }, { passive: true });
-
-    window.addEventListener("resize", () => {
-      camera.aspect = wrap.clientWidth / wrap.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-    });
-
-    scene.add(new THREE.AmbientLight("#fff6ea", 0.85));
-    const dirLight = new THREE.DirectionalLight("#ffffff", 0.75);
-    dirLight.position.set(6, 12, 8);
-    dirLight.castShadow = true;
-    scene.add(dirLight);
-
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(14, 0.3, 11),
-      new THREE.MeshStandardMaterial({ color: "#dfd3c0" })
-    );
-    floor.position.y = -0.15;
-    floor.receiveShadow = true;
-    scene.add(floor);
-
-    function makeDesk(x, z, color = "#8b5e3c") {
-      const g = new THREE.Group();
-      const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 1.2), new THREE.MeshStandardMaterial({ color }));
-      top.position.y = 0.85;
-      top.castShadow = true;
-      g.add(top);
-      [[-1.1, -0.45], [1.1, -0.45], [-1.1, 0.45], [1.1, 0.45]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), new THREE.MeshStandardMaterial({ color: "#5c3d28" }));
-        leg.position.set(lx, 0.425, lz);
-        g.add(leg);
-      });
-      g.position.set(x, 0, z);
-      scene.add(g);
-    }
-
-    makeDesk(0, -3.2, "#6f472b");
-    makeDesk(-4.2, 2.2, "#9a6b47");
-    makeDesk(4.2, 2.2, "#9a6b47");
-
-    function createAnimalCharacter({ bodyColor, earColor, kind }) {
-      const root = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor });
-      const earMat = new THREE.MeshStandardMaterial({ color: earColor });
-
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), bodyMat);
-      body.scale.set(1, 1.15, 0.92);
-      body.position.y = 0.65;
-      body.castShadow = true;
-      root.add(body);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 16), bodyMat);
-      head.position.y = 1.48;
-      head.castShadow = true;
-      root.add(head);
-
-      if (kind === "bear") {
-        [-0.34, 0.34].forEach((ex) => {
-          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), earMat);
-          ear.position.set(ex, 1.88, 0);
-          root.add(ear);
-        });
-      } else if (kind === "fox") {
-        [-0.28, 0.28].forEach((ex) => {
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 10), earMat);
-          ear.position.set(ex, 1.98, 0);
-          ear.rotation.z = ex > 0 ? -0.22 : 0.22;
-          root.add(ear);
-        });
-      } else {
-        [-0.44, 0.44].forEach((ex) => {
-          const ear = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.42, 0.22), earMat);
-          ear.position.set(ex, 1.38, 0);
-          ear.rotation.z = ex > 0 ? -0.25 : 0.25;
-          root.add(ear);
-        });
-      }
-
-      const eyeMat = new THREE.MeshBasicMaterial({ color: "#1d1917" });
-      [-0.15, 0.15].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), eyeMat);
-        eye.position.set(x, 1.54, 0.41);
-        root.add(eye);
-      });
-
-      const badge = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 12, 12),
-        new THREE.MeshBasicMaterial({ color: "#b85d2b" })
-      );
-      badge.position.y = 2.38;
-      badge.visible = false;
-      root.add(badge);
-
-      scene.add(root);
-      return { root, badge, targetPos: null, reactionTimer: 0, reactionType: null, homePos: new THREE.Vector3() };
-    }
-
-    const chief = createAnimalCharacter({ bodyColor: "#8c6239", earColor: "#5c3d24", kind: "bear" });
-    chief.root.position.set(0, 0, -4.4);
-
-    const actors = {
-      kimmuse: createAnimalCharacter({ bodyColor: "#d96b27", earColor: "#3b2314", kind: "fox" }),
-      kimgemi: createAnimalCharacter({ bodyColor: "#e6c38d", earColor: "#9c6f44", kind: "dog" }),
+    // ---------------- 2. 2D 캐릭터 이동 & 말풍선 ----------------
+    const POS = {
+      kimmuse: { home: { left: "144px", top: "404px" } },
+      kimgemi: { home: { left: "636px", top: "404px" } },
+      queue: [
+        { left: "340px", top: "230px" },
+        { left: "440px", top: "230px" },
+      ],
     };
-    actors.kimmuse.homePos.set(-4.2, 0, 1.0);
-    actors.kimmuse.root.position.copy(actors.kimmuse.homePos);
-    actors.kimgemi.homePos.set(4.2, 0, 1.0);
-    actors.kimgemi.root.position.copy(actors.kimgemi.homePos);
 
-    const QUEUE_SLOTS = [
-      new THREE.Vector3(-1.1, 0, -1.5),
-      new THREE.Vector3(1.1, 0, -1.5),
-    ];
+    function showBubble(id, text, duration = 2600) {
+      const b = document.getElementById("bubble-" + id);
+      if (!b) return;
+      b.textContent = text;
+      b.classList.add("show");
+      if (duration > 0) {
+        clearTimeout(b._t);
+        b._t = setTimeout(() => b.classList.remove("show"), duration);
+      }
+    }
 
-    function trigger3DEvent(type, job) {
-      const actor = actors[job.assignee];
-      if (!actor) return;
-      if (type === "ASSIGN_WORK" || type === "RETURN_DESK") {
-        actor.targetPos = actor.homePos.clone();
-        actor.badge.visible = false;
+    function setDot(id, color) {
+      const d = document.getElementById("dot-" + id);
+      if (!d) return;
+      if (!color) { d.classList.remove("show"); return; }
+      d.style.background = color;
+      d.classList.add("show");
+    }
+
+    function trigger2DEvent(type, job) {
+      const actorEl = document.getElementById("actor-" + job.assignee);
+      if (!actorEl) return;
+
+      if (type === "ASSIGN_WORK") {
+        actorEl.style.left = POS[job.assignee].home.left;
+        actorEl.style.top = POS[job.assignee].home.top;
+        setDot(job.assignee, "#3b82f6");
+        showBubble(job.assignee, "작업 중...", 0);
       } else if (type === "MOVE_TO_OFFICE") {
-        const slot = QUEUE_SLOTS[job.queueSlot ?? 0];
-        actor.targetPos = slot.clone();
-        actor.badge.material.color.set("#d97706");
-        actor.badge.visible = true;
+        const slot = POS.queue[job.queueSlot ?? 0];
+        actorEl.style.left = slot.left;
+        actorEl.style.top = slot.top;
+        setDot(job.assignee, "#d97706");
+        showBubble(job.assignee, "결재 올립니다!", 0);
       } else if (type === "NOTIFY_CHIEF") {
-        actor.badge.material.color.set("#b85d2b");
-        actor.badge.visible = true;
-        chief.reactionTimer = 1.2;
+        setDot(job.assignee, "#b85d2b");
+        showBubble("chief", "확인할게요!", 2200);
+        const chiefEl = document.getElementById("actor-chief");
+        chiefEl.classList.remove("bounce");
+        void chiefEl.offsetWidth;
+        chiefEl.classList.add("bounce");
       } else if (type === "PLAY_YES") {
-        actor.reactionType = "YES";
-        actor.reactionTimer = 1.1;
-        actor.badge.material.color.set("#2c6e49");
-        actor.badge.visible = true;
+        setDot(job.assignee, "#2c6e49");
+        showBubble(job.assignee, "승인 감사합니다!", 2000);
+        actorEl.classList.remove("bounce");
+        void actorEl.offsetWidth;
+        actorEl.classList.add("bounce");
       } else if (type === "PLAY_NO") {
-        actor.reactionType = "NO";
-        actor.reactionTimer = 1.1;
-        actor.badge.material.color.set("#9b2c2c");
-        actor.badge.visible = true;
+        setDot(job.assignee, "#9b2c2c");
+        showBubble(job.assignee, "다시 써올게요!", 2000);
+        actorEl.classList.remove("shake");
+        void actorEl.offsetWidth;
+        actorEl.classList.add("shake");
+      } else if (type === "RETURN_DESK") {
+        actorEl.style.left = POS[job.assignee].home.left;
+        actorEl.style.top = POS[job.assignee].home.top;
+        setDot(job.assignee, null);
       }
     }
-
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const dt = clock.getDelta();
-      const t = clock.elapsedTime;
-
-      chief.root.position.y = Math.sin(t * 2.2) * 0.04;
-      if (chief.reactionTimer > 0) {
-        chief.reactionTimer -= dt;
-        chief.root.position.y = Math.abs(Math.sin(t * 14)) * 0.35;
-      }
-
-      Object.values(actors).forEach((actor) => {
-        if (actor.targetPos) {
-          const delta = actor.targetPos.clone().sub(actor.root.position);
-          delta.y = 0;
-          if (delta.length() > 0.08) {
-            delta.normalize();
-            actor.root.position.addScaledVector(delta, dt * 3.4);
-            actor.root.rotation.y = Math.atan2(delta.x, delta.z);
-            actor.root.position.y = Math.abs(Math.sin(t * 12)) * 0.18;
-          } else {
-            actor.root.position.x = actor.targetPos.x;
-            actor.root.position.z = actor.targetPos.z;
-            actor.targetPos = null;
-            actor.root.rotation.y = Math.PI;
-          }
-        } else if (actor.reactionTimer > 0) {
-          actor.reactionTimer -= dt;
-          if (actor.reactionType === "YES") actor.root.position.y = Math.abs(Math.sin(t * 16)) * 0.42;
-          else if (actor.reactionType === "NO") actor.root.rotation.y = Math.PI + Math.sin(t * 24) * 0.35;
-        } else {
-          actor.root.position.y = Math.sin(t * 2.5) * 0.04;
-        }
-      });
-      renderer.render(scene, camera);
-    }
-    animate();
 
     // ---------------- 3. 결재 파이프라인 & UI ----------------
     const STAFF_TASKS = {
@@ -472,7 +486,7 @@
       const line = document.createElement("div");
       line.textContent = `${type} · ${STAFF_NAME[job.assignee]} · ${job.title}`;
       el("eventLog").prepend(line);
-      trigger3DEvent(type, job);
+      trigger2DEvent(type, job);
     }
 
     function syncTasks() {
@@ -514,7 +528,7 @@
         job.status = "PENDING_APPROVAL";
         logEvent("NOTIFY_CHIEF", job);
         render();
-      }, 1100);
+      }, 950);
     }
 
     function createJob({ assignee, taskType, title, draftText }) {
